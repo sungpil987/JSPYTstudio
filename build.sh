@@ -1,14 +1,23 @@
 set -eu
 B="$ANDROID_HOME/build-tools/35.0.0"
 J="$ANDROID_HOME/platforms/android-35/android.jar"
-mkdir -p build/classes
+mkdir -p build/classes build/ort
+ORT_VERSION=1.23.1
+ORT_URL="https://repo.maven.apache.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$ORT_VERSION/onnxruntime-android-$ORT_VERSION.aar"
+curl --fail --location --retry 3 --max-time 180 "$ORT_URL" -o build/ort/runtime.aar
+unzip -qo build/ort/runtime.aar -d build/ort
+ test -f build/ort/classes.jar
+ test -f build/ort/jni/arm64-v8a/libonnxruntime.so
+mkdir -p build/lib
+cp -r build/ort/jni/arm64-v8a build/lib/
+if [ -d build/ort/jni/x86_64 ]; then cp -r build/ort/jni/x86_64 build/lib/; fi
 "$B/aapt2" compile --dir res -o build/res.zip
 "$B/aapt2" link -I "$J" --manifest AndroidManifest.xml -A assets -o build/base.apk build/res.zip
-javac --release 8 -encoding UTF-8 -classpath "$J" -d build/classes *.java
+javac --release 8 -encoding UTF-8 -classpath "$J:build/ort/classes.jar" -d build/classes *.java
 jar cf build/app.jar -C build/classes .
-"$B/d8" --lib "$J" --min-api 29 --output build build/app.jar
-(cd build; zip -q base.apk classes.dex)
-"$B/zipalign" -f 4 build/base.apk build/aligned.apk
+"$B/d8" --lib "$J" --min-api 29 --output build build/app.jar build/ort/classes.jar
+(cd build; zip -q base.apk classes*.dex; zip -q -0 -r base.apk lib)
+"$B/zipalign" -P 16 -f 4 build/base.apk build/aligned.apk
 if [ -n "${SIGNING_KEY:-}" ]; then
   echo "$SIGNING_KEY" | base64 -d > build/key.jks
 else

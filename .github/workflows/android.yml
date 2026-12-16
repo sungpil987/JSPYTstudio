@@ -15,7 +15,7 @@ jobs:
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0"
           log-accepted-android-sdk-licenses: false
-      - run: node --check assets/studio.js && node --check assets/film.js && node --check assets/documentary.js && node --check assets/pro.js && node --check assets/production.js && node --check assets/player.js && node --check assets/live.js && node --check assets/auto.js && node --check assets/search.js
+      - run: node --check assets/studio.js && node --check assets/film.js && node --check assets/documentary.js && node --check assets/pro.js && node --check assets/production.js && node --check assets/player.js && node --check assets/live.js && node --check assets/auto.js && node --check assets/search.js && node --check assets/neural.js
       - run: bash build.sh
         env:
           SIGNING_KEY: ${{ secrets.JSPYT_JKS }}
