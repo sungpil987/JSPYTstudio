@@ -12,14 +12,15 @@ import org.json.*;
 // Only explicit HTTPS media CDN hosts are accepted. WebView remains offline.
 final class AutoMedia {
  static final long IMAGE_LIMIT=15L*1024*1024,VIDEO_LIMIT=100L*1024*1024;
- static final Set<String> HOSTS=new HashSet<>(Arrays.asList("upload.wikimedia.org","images.pexels.com","videos.pexels.com","cdn.pixabay.com","images.pixabay.com","media1.giphy.com","images-assets.nasa.gov","svs.gsfc.nasa.gov","science.nasa.gov","www.nasa.gov","assets.science.nasa.gov","www.jpl.nasa.gov","photojournal.jpl.nasa.gov","www.publicdomainpictures.net","media.githubusercontent.com","raw.githubusercontent.com"));
+ static final Set<String> HOSTS=new HashSet<>(Arrays.asList("upload.wikimedia.org","images.pexels.com","videos.pexels.com","cdn.pixabay.com","images.pixabay.com","media1.giphy.com","images-assets.nasa.gov","svs.gsfc.nasa.gov","science.nasa.gov","www.nasa.gov","assets.science.nasa.gov","www.jpl.nasa.gov","photojournal.jpl.nasa.gov","www.publicdomainpictures.net","media.githubusercontent.com","raw.githubusercontent.com","live.staticflickr.com","staticflickr.com","cdn.pexels.com","images.openverse.org"));
  final Studio host;final ExecutorService worker=Executors.newSingleThreadExecutor();volatile HttpURLConnection connection;volatile boolean cancelled,active;
  AutoMedia(Studio h){host=h;}
  boolean busy(){return active;}
+ static boolean mediaHost(String h){h=h.toLowerCase(Locale.ROOT);return HOSTS.contains(h)||h.matches("farm[0-9]+[.]staticflickr[.]com");}
  static URL allowed(String value)throws Exception{
   if(value==null||value.length()>3000)throw new IOException("주소 길이 오류");
   URI u=new URI(value);String h=u.getHost();
-  if(!"https".equalsIgnoreCase(u.getScheme())||h==null||!HOSTS.contains(h.toLowerCase(Locale.ROOT))||u.getUserInfo()!=null||u.getFragment()!=null||(u.getPort()!=-1&&u.getPort()!=443))throw new IOException("지원하는 HTTPS 자료 CDN 주소가 아니에요");
+  if(!"https".equalsIgnoreCase(u.getScheme())||h==null||!mediaHost(h)||u.getUserInfo()!=null||u.getFragment()!=null||(u.getPort()!=-1&&u.getPort()!=443))throw new IOException("지원하는 HTTPS 자료 CDN 주소가 아니에요");
   return u.toURL();
  }
  synchronized void fetch(String ticket,String url,String kind){
@@ -34,6 +35,8 @@ final class AutoMedia {
    finally{if(tmp!=null)tmp.delete();active=false;connection=null;reply(ticket,out,error);}
   });
  }
+ synchronized void search(String ticket,String query,String prefer,boolean space){if(ticket==null||!ticket.matches("[0-9]{1,16}"))return;if(active||host.busy||host.bundleBusy){searchReply(ticket,new JSONArray(),"다른 작업 처리 중");return;}active=true;cancelled=false;worker.execute(()->{JSONArray results=new JSONArray();String error="";try{results=new MediaSearch(this).find(query,prefer,space);}catch(Exception e){error=cancelled?"수집 중단":"검색 실패 · "+String.valueOf(e.getMessage());}finally{active=false;connection=null;searchReply(ticket,results,error);}});}
+ void searchReply(String ticket,JSONArray results,String error){host.js("autoSearchResult("+JSONObject.quote(ticket)+","+results.toString()+","+JSONObject.quote(error)+")");}
  void reply(String ticket,JSONObject out,String err){host.js("autoMediaResult("+JSONObject.quote(ticket)+","+(out==null?"null":out.toString())+","+JSONObject.quote(err)+")");}
  void check()throws IOException{if(cancelled||host.dead||Thread.currentThread().isInterrupted())throw new IOException("수집 중단");}
  long download(String url,File dest,long max)throws Exception{

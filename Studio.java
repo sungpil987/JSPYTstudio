@@ -110,6 +110,9 @@ public class Studio extends Activity {
  File project(String key){if(!key.matches("[0-9]{10,16}"))throw new IllegalArgumentException();return new File(getFilesDir(),key+".json");}
  File audioFile(String id){if(id==null||!id.matches("[a-f0-9-]{36}"))throw new IllegalArgumentException("음성 ID 오류");File folder=new File(getFilesDir(),"audio");folder.mkdirs();return new File(folder,id+".wav");}
  public class Bridge {
+  @JavascriptInterface public void searchMedia(String ticket,String query,String prefer,boolean space){autoMedia.search(ticket,query,prefer,space);}
+  @JavascriptInterface public void setStockKey(String provider,String value){if(!provider.equals("pexels")&&!provider.equals("pixabay"))return;if(value==null||value.length()>200||!value.matches("[A-Za-z0-9_-]*"))return;getSharedPreferences("stock",0).edit().putString(provider,value).apply();}
+  @JavascriptInterface public boolean hasStockKey(String provider){return (provider.equals("pexels")||provider.equals("pixabay"))&&!getSharedPreferences("stock",0).getString(provider,"").isEmpty();}
   @JavascriptInterface public void collectMedia(String ticket,String url,String kind){autoMedia.fetch(ticket,url,kind);}
   @JavascriptInterface public void cancelMedia(){autoMedia.cancel();}
   @JavascriptInterface public boolean mediaHostAllowed(String url){try{AutoMedia.allowed(url);return true;}catch(Exception e){return false;}}
