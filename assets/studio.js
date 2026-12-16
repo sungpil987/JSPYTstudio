@@ -17,7 +17,7 @@ function clean(o){
  let line=str(c.caption,300)
  const duration=Math.max(0,+c.duration||0),start=Math.min(Math.max(0,+c.start||0),Math.max(0,duration-.1))
  const clipLength=Math.max(.1,Math.min(Math.max(.1,duration-start),+c.clipLength||Math.min(6,Math.max(.1,duration-start))))
- return {motion:['in','out','left','right'].includes(c.motion)?c.motion:'none',motionAmount:Math.min(.35,Math.max(.03,+c.motionAmount||.10)),transition:['fade','dissolve'].includes(c.transition)?c.transition:'cut',transitionSeconds:Math.min(2,Math.max(.2,+c.transitionSeconds||.6)),repeat:c.repeat===true,continuous:c.continuous===true,voiceStart:Math.max(0,+c.voiceStart||0),voiceEnd:Math.max(0,+c.voiceEnd||0),voiceGain:Math.max(0,Math.min(2,Number.isFinite(+c.voiceGain)?+c.voiceGain:1)),bgId:validAudio(c.bgId),bgName:str(c.bgName,120),bgVolume:Math.max(0,Math.min(1,Number.isFinite(+c.bgVolume)?+c.bgVolume:.12)),fxId:validAudio(c.fxId),fxName:str(c.fxName,120),fxVolume:Math.max(0,Math.min(1,Number.isFinite(+c.fxVolume)?+c.fxVolume:.4)),fxOffset:Math.max(0,Math.min(120,+c.fxOffset||0)),chapter:str(c.chapter,100),asset:str(c.asset,500),source:str(c.source,500),blank:c.blank===true,audioId:validAudio(c.audioId),audioName:str(c.audioName,120),audioSeconds:Math.max(0,+c.audioSeconds||0),follow:c.follow===true,clip:/^[a-f0-9-]{36}$/.test(c.clip)?c.clip:'',start,duration,clipLength,take:typeof c.take==='string'&&/^UklGR[a-zA-Z0-9+/=]+$/.test(c.take)?c.take:'',type:types[+c.type]?+c.type:6,title:str(c.title,80),accent:str(c.accent,40),tag:str(c.tag,60),details:str(c.details,500),caption:line,say:str(c.say,1600),seconds:Math.max(c.continuous?.2:1,Math.min(120,+c.seconds||Math.max(3,Math.ceil(line.length/6)))),short:c.short!==false,image:typeof img==='string'&&/^data:image\/(jpeg|png|webp);base64,/.test(img)?img:'',zoom:Math.min(3,Math.max(1,+c.zoom||1)),x:Math.max(0,Math.min(1,+(c.x??.5))),y:Math.max(0,Math.min(1,+(c.y??.5)))}
+ return {motion:['in','out','left','right'].includes(c.motion)?c.motion:'none',motionAmount:Math.min(.35,Math.max(.03,+c.motionAmount||.10)),transition:['fade','dissolve'].includes(c.transition)?c.transition:'cut',transitionSeconds:Math.min(2,Math.max(.2,+c.transitionSeconds||.6)),repeat:c.repeat===true,continuous:c.continuous===true,voiceStart:Math.max(0,+c.voiceStart||0),voiceEnd:Math.max(0,+c.voiceEnd||0),voiceGain:Math.max(0,Math.min(2,Number.isFinite(+c.voiceGain)?+c.voiceGain:1)),bgId:validAudio(c.bgId),bgName:str(c.bgName,120),bgVolume:Math.max(0,Math.min(1,Number.isFinite(+c.bgVolume)?+c.bgVolume:.12)),fxId:validAudio(c.fxId),fxName:str(c.fxName,120),fxVolume:Math.max(0,Math.min(1,Number.isFinite(+c.fxVolume)?+c.fxVolume:.4)),fxOffset:Math.max(0,Math.min(120,+c.fxOffset||0)),chapter:str(c.chapter,100),visualGroup:Math.max(0,Math.min(400,Math.floor(+c.visualGroup||0))),asset:str(c.asset,500),source:str(c.source,500),blank:c.blank===true,audioId:validAudio(c.audioId),audioName:str(c.audioName,120),audioSeconds:Math.max(0,+c.audioSeconds||0),follow:c.follow===true,clip:/^[a-f0-9-]{36}$/.test(c.clip)?c.clip:'',start,duration,clipLength,take:typeof c.take==='string'&&/^UklGR[a-zA-Z0-9+/=]+$/.test(c.take)?c.take:'',type:types[+c.type]?+c.type:6,title:str(c.title,80),accent:str(c.accent,40),tag:str(c.tag,60),details:str(c.details,500),caption:line,say:str(c.say,1600),seconds:Math.max(c.continuous?.2:1,Math.min(120,+c.seconds||Math.max(3,Math.ceil(line.length/6)))),short:c.short!==false,image:typeof img==='string'&&/^data:image\/(jpeg|png|webp);base64,/.test(img)?img:'',zoom:Math.min(3,Math.max(1,+c.zoom||1)),x:Math.max(0,Math.min(1,+(c.x??.5))),y:Math.max(0,Math.min(1,+(c.y??.5)))}
  })}
 }
 function packed(){
@@ -38,7 +38,7 @@ function library(){
  if(!recent.children.length)recent.innerHTML='<p class="dim">작업한 프로젝트가 여기에 자동 저장돼요.</p>'
 }
 function goHome(){if(productionBusy)return toast('파일 처리 중입니다');stopPlay();persist();if(dirty&&!confirm('저장되지 않은 변경 사항이 있어요. 나갈까요?'))return;p=null;editor.hidden=true;home.hidden=false;library()}
-function goBack(){if(micItem){phone.endRecord();return}if(running)return;let d=document.querySelector('dialog[open]');if(d)d.close();else if(p)goHome();else phone.leave()}
+function goBack(){if(productionBusy)return toast('자료 처리 중입니다');if(micItem){phone.endRecord();return}if(running)return;let d=document.querySelector('dialog[open]');if(d)d.close();else if(p)goHome();else phone.leave()}
 projectFile.onchange=async()=>{try{let f=projectFile.files[0];if(!f||f.size>64000000)throw Error();let x=JSON.parse(await f.text());if(!x.scenes)throw Error();start(x)}catch{toast('JSPYT JSON 파일을 확인하세요 (최대 60MB)')}projectFile.value=''}
 function loadImg(url){return new Promise((ok,no)=>{let im=new Image();im.onload=()=>ok(im);im.onerror=()=>no(Error('사진을 열 수 없어요'));im.src=url})}
 pics.onchange=async()=>{
@@ -160,7 +160,7 @@ function refresh(){
 }
 function allShort(v){p.scenes.forEach(x=>x.short=v);change();refresh()}
 function edit(n){
- let a=p.scenes
+ if(productionBusy)return toast('자료 처리 중입니다');let a=p.scenes
  if(n<2){if(a.length>=400)return toast('최대 400장면');let x=n?{...scene()}:clean({}).scenes[0];if(!n&&scene().type===6){x.type=6;x.tag=scene().tag;}a.splice(++s,0,x)}
  else if(n===2){if(a.length===1||!confirm('이 장면을 삭제할까요?'))return;a.splice(s,1);s=Math.max(0,s-1)}
  else{let i=s+(n===3?-1:1);if(!a[i])return;[a[s],a[i]]=[a[i],a[s]];s=i}
