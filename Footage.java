@@ -23,12 +23,11 @@ final class Footage implements AutoCloseable {
    if(duration<=0)throw new IOException("영상 길이 오류");
   }catch(Exception e){close();throw new IOException("배경 영상을 열 수 없어요. 원본을 다시 선택하세요");}
  }
+ static long sourceTime(long duration,long start,long elapsed,long clipLength,boolean repeat){
+  start=Math.min(Math.max(0,start),Math.max(0,duration-1));long segment=Math.min(Math.max(1,clipLength),Math.max(1,duration-start));long offset=repeat?Math.max(0,elapsed)%segment:Math.min(Math.max(0,elapsed),Math.max(0,segment-50000));return start+offset;
+ }
  Bitmap get(long start,long elapsed,long clipLength,boolean repeat,int w,int h)throws IOException{
-  start=Math.min(Math.max(0,start),Math.max(0,duration-50000));
-  long available=Math.max(50000,duration-start);
-  long segment=Math.min(Math.max(50000,clipLength),available);
-  long offset=repeat?elapsed%segment:Math.min(elapsed,segment-50000);
-  long time=start+offset;
+  long time=sourceTime(duration,start,elapsed,clipLength,repeat);
   Bitmap b=media.getScaledFrameAtTime(time,MediaMetadataRetriever.OPTION_CLOSEST,w,h);
   if(b==null)b=media.getScaledFrameAtTime(time,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,w,h);
   if(b==null)throw new IOException("이 영상은 읽지 못했어요. H.264 MP4를 선택하세요");

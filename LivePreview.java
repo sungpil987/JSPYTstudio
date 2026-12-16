@@ -17,7 +17,7 @@ final class LivePreview implements TextureView.SurfaceTextureListener {
  final ImageView captions;
  final Handler handler=new Handler(Looper.getMainLooper());
  MediaPlayer player;Surface surface;JSONObject spec;Bitmap overlay;
- long opened,lastCorrection;double timelineOffset;int videoW=0,videoH=0,token=0;volatile int renderEdge=0;boolean seeking,ready,ended;volatile boolean isPlaying;
+ long opened,lastCorrection;double timelineOffset;int videoW=0,videoH=0,token=0;volatile int renderEdge=0;boolean seeking,ready,ended;volatile boolean isPlaying;volatile int loops=0;
  final Runnable guard=new Runnable(){public void run(){checkSegment();}};
  LivePreview(Studio h,FrameLayout root){
   host=h;container=new FrameLayout(h);container.setBackgroundColor(Color.BLACK);container.setClipChildren(true);
@@ -31,12 +31,12 @@ final class LivePreview implements TextureView.SurfaceTextureListener {
   try{
    JSONObject next=new JSONObject(json);
    boolean reuse=spec!=null&&player!=null&&ready&&!ended&&next.optString("id").equals(spec.optString("id"));
-   token=next.optInt("token");if(!reuse)closePlayer();
+   token=next.optInt("token");if(!reuse){closePlayer();loops=0;}
    spec=next;opened=SystemClock.elapsedRealtime();timelineOffset=next.optDouble("offset",0);lastCorrection=opened;
    byte[] bytes=Base64.decode(png,Base64.DEFAULT);Bitmap bm=BitmapFactory.decodeByteArray(bytes,0,bytes.length);if(bm==null)throw new Exception("overlay");
    captions.setImageBitmap(bm);if(overlay!=null)overlay.recycle();overlay=bm;
    bounds(json);layoutSurface();transform();
-   if(reuse){handler.removeCallbacks(guard);int target=targetPosition();int pos=player.getCurrentPosition();if(Math.abs(pos-target)>180||!player.isPlaying())seek(target);else handler.post(guard);}
+   if(reuse){player.setLooping(fullLoop());handler.removeCallbacks(guard);int target=targetPosition();int pos=player.getCurrentPosition();if(Math.abs(pos-target)>180||!player.isPlaying())seek(target);else handler.post(guard);}
    else if(video.isAvailable())prepare(video.getSurfaceTexture());
   }catch(Exception e){fail();}
  }
@@ -65,23 +65,24 @@ final class LivePreview implements TextureView.SurfaceTextureListener {
    MediaPlayer mp=new MediaPlayer();player=mp;surface=new Surface(texture);mp.setSurface(surface);mp.setVolume(0,0);
    Uri uri=Uri.parse(Footage.link(host,spec.getString("id")));if("file".equals(uri.getScheme()))mp.setDataSource(uri.getPath());else mp.setDataSource(host,uri);
    mp.setOnVideoSizeChangedListener((v,w,h)->{if(player==v){videoW=w;videoH=h;transform();}});
-   mp.setOnPreparedListener(v->{if(player!=v||spec==null)return;ready=true;videoW=v.getVideoWidth();videoH=v.getVideoHeight();transform();try{seek(targetPosition());}catch(Exception e){fail();}});
+   mp.setOnPreparedListener(v->{if(player!=v||spec==null)return;ready=true;videoW=v.getVideoWidth();videoH=v.getVideoHeight();transform();try{v.setLooping(fullLoop());seek(targetPosition());}catch(Exception e){fail();}});
    mp.setOnSeekCompleteListener(v->{if(player!=v||spec==null)return;seeking=false;try{if(ended){v.pause();isPlaying=false;return;}v.start();isPlaying=true;handler.removeCallbacks(guard);handler.post(guard);}catch(Exception e){fail();}});
-   mp.setOnCompletionListener(v->{if(player!=v||spec==null)return;try{if(spec.optBoolean("repeat"))seek(targetPosition());else{ended=true;isPlaying=false;handler.removeCallbacks(guard);}}catch(Exception e){fail();}});
+   mp.setOnCompletionListener(v->{if(player!=v||spec==null)return;try{if(spec.optBoolean("repeat")){loops++;seek(startMs());}else{ended=true;isPlaying=false;handler.removeCallbacks(guard);}}catch(Exception e){fail();}});
    mp.setOnErrorListener((v,a,b)->{if(player==v)fail();return true;});
    mp.prepareAsync();
   }catch(Exception e){fail();}
  }
  int startMs(){return (int)Math.max(0,Math.min(player.getDuration()-1,spec.optDouble("start",0)*1000));}
  int lengthMs(){return Math.max(1,Math.min(player.getDuration()-startMs(),(int)Math.round(spec.optDouble("length",6)*1000)));}
+ boolean fullLoop(){return spec.optBoolean("repeat")&&startMs()<=5&&lengthMs()>=player.getDuration()-5;}
  int targetPosition(){int start=startMs(),len=lengthMs();long elapsed=Math.max(0,Math.round(timelineOffset*1000)+SystemClock.elapsedRealtime()-opened);return start+(int)(spec.optBoolean("repeat")?elapsed%len:Math.min(elapsed,Math.max(0,len-25)));}
  void sync(int requestToken,float offset){if(spec==null||requestToken!=token||!Float.isFinite(offset))return;timelineOffset=Math.max(0,offset);opened=SystemClock.elapsedRealtime();if(!ready||seeking||ended||player==null)return;try{int expected=targetPosition(),actual=player.getCurrentPosition(),len=lengthMs();if(len<750)return;int delta=Math.abs(expected-actual);if(spec.optBoolean("repeat"))delta=Math.min(delta,Math.abs(len-delta));if(delta>450&&opened-lastCorrection>850&&expected<startMs()+len-120){lastCorrection=opened;seek(expected);}}catch(Exception e){fail();}}
- void seek(int ms){seeking=true;isPlaying=false;player.seekTo(ms,MediaPlayer.SEEK_CLOSEST);}
+ void seek(int ms){seeking=true;isPlaying=false;if(player.isPlaying())player.pause();player.seekTo(ms,MediaPlayer.SEEK_CLOSEST);}
  void checkSegment(){
   if(player==null||spec==null||!ready||seeking||ended)return;
   try{
    int end=startMs()+lengthMs(),now=player.getCurrentPosition();
-   if(now>=end-12){if(spec.optBoolean("repeat")){seek(targetPosition());return;}else{player.pause();ended=true;isPlaying=false;return;}}
+   if(!fullLoop()&&now>=end-12){if(spec.optBoolean("repeat")){loops++;seek(startMs());return;}else{player.pause();ended=true;isPlaying=false;return;}}
    handler.postDelayed(guard,20);
   }catch(Exception e){fail();}
  }

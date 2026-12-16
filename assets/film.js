@@ -48,10 +48,10 @@ function filmAll(){
 function pickClip(){stopPlay();pendingItem=scene();phone.pickVideo()}
 function gotClip(id,duration){
  if(!p||!p.scenes.includes(pendingItem))return
- Object.assign(pendingItem,{type:6,blank:false,follow:false,image:'',clip:id,start:0,duration,clipLength:Math.min(6,duration),zoom:1,x:.5,y:.5})
+ Object.assign(pendingItem,{type:6,blank:false,follow:false,image:'',clip:id,start:0,duration,clipLength:duration,loopMode:'auto',repeat:true,zoom:1,x:.5,y:.5})
  change();refresh();toast('배경 영상 연결 · 원본 소리 끔')
 }
-function safeVideoLength(x){return Math.max(.1,Math.min(x.duration||.1,x.clipLength||6))}
+function safeVideoLength(x){return Math.max(.1,Math.min(Math.max(.1,(x.duration||.1)-(x.start||0)),x.clipLength||x.duration||.1))}
 function clampClipStart(x,v){
  let max=Math.max(0,(x.duration||.1)-safeVideoLength(x))
  x.start=Math.min(max,Math.max(0,+v||0))
@@ -62,13 +62,16 @@ function clampClipLength(x,v){
 }
 function clipControls(x){
  let maxStart=Math.max(0,x.duration-safeVideoLength(x)),maxLength=Math.max(.1,x.duration-x.start)
- return '<div class="card"><small>원본 '+x.duration.toFixed(1)+'초 · 선택 구간 재생 · 반복은 스타일 탭에서 설정</small>'+
+ return '<div class="card"><small>원본 '+x.duration.toFixed(1)+'초 · 장면 길이에 맞춰 재생</small>'+
  '<label>재생 시작　<span>'+x.start.toFixed(1)+'초</span></label><input type="range" min="0" max="'+maxStart.toFixed(1)+'" step=".1" value="'+x.start.toFixed(1)+'" oninput="clampClipStart(scene(),this.value);syncClipUI(this)">'+
  '<input type="number" aria-label="재생 시작 초" min="0" max="'+maxStart.toFixed(1)+'" step=".1" value="'+x.start.toFixed(1)+'" oninput="clampClipStart(scene(),this.value);syncClipUI(this)">'+
  '<label>재생 길이　<span>'+safeVideoLength(x).toFixed(1)+'초</span></label><input type="range" min=".1" max="'+maxLength.toFixed(1)+'" step=".1" value="'+safeVideoLength(x).toFixed(1)+'" oninput="clampClipLength(scene(),this.value);syncClipUI(this)">'+
  '<input type="number" aria-label="재생 길이 초" min=".1" max="'+maxLength.toFixed(1)+'" step=".1" value="'+safeVideoLength(x).toFixed(1)+'" oninput="clampClipLength(scene(),this.value);syncClipUI(this)">'+
- '</div>'
+ loopUI(x)+'</div>'
 }
+function loopUI(x){return '<label>영상이 장면보다 짧을 때</label><select onchange="setLoopMode(this.value)"><option value="auto" '+(x.loopMode!=='hold'?'selected':'')+'>자동 반복 (권장)</option><option value="hold" '+(x.loopMode==='hold'?'selected':'')+'>마지막 화면 유지</option></select><small>자동 반복은 선택 구간을 반복하고 장면 종료 시 자릅니다. 더빙·자막 길이는 변경하지 않아요.</small>'}
+function setLoopMode(mode){let a=scene();a.loopMode=mode==='hold'?'hold':'auto';a.repeat=a.loopMode==='auto';change();refresh()}
+function allAutoLoop(){if(!p||running||productionBusy)return;if(!confirm('모든 영상 장면을 자동 반복으로 바꿀까요?'))return;stopPlay();let count=0;for(let a of p.scenes)if(a.clip){a.loopMode='auto';a.repeat=true;count++}change();persist();refresh();toast(count+'개 영상에 자동 반복 적용')}
 function syncClipUI(input){
  let card=input.closest('.card'),x=scene(),ranges=card.querySelectorAll('input[type=range]'),numbers=card.querySelectorAll('input[type=number]'),labels=card.querySelectorAll('label span')
  let maxStart=Math.max(0,x.duration-safeVideoLength(x)),maxLength=Math.max(.1,x.duration-x.start)
@@ -85,7 +88,7 @@ function filmOptions(x){
 function carry(){
  let a=scene(),b=p.scenes[s+1];if(!b)return toast('다음 장면을 먼저 추가하세요')
  let {clip,duration,zoom,x,y}=a
- Object.assign(b,{blank:false,image:'',clip,duration,clipLength:safeVideoLength(a),zoom,x,y,follow:true,type:6,start:Math.round(Math.min(duration-safeVideoLength(a),a.start+seconds(a))*10)/10})
+ Object.assign(b,{blank:false,image:'',clip,duration,clipLength:safeVideoLength(a),loopMode:a.loopMode,repeat:a.repeat,zoom,x,y,follow:true,type:6,start:Math.round(Math.min(duration-safeVideoLength(a),a.start+seconds(a))*10)/10})
  s++;change();refresh()
 }
 function styles(){
@@ -139,7 +142,7 @@ function fillBackground(){
  let {clip,duration,zoom,x,y,image,start}=a,prev=a
  for(let b of targets){
   if(clip)start=Math.min(Math.max(0,start+seconds(prev)),Math.max(0,duration-safeVideoLength(prev)))
-  Object.assign(b,{blank:false,clip,duration,clipLength:clip?safeVideoLength(prev):undefined,zoom,x,y,image:clip?'':image,type:6,start,follow:!!clip})
+  Object.assign(b,{blank:false,clip,duration,clipLength:clip?safeVideoLength(prev):undefined,loopMode:clip?a.loopMode:'auto',repeat:clip?a.repeat:true,zoom,x,y,image:clip?'':image,type:6,start,follow:!!clip})
   prev=b
  }
  change();persist();refresh();toast(targets.length+'개 장면에 적용했어요')
@@ -174,7 +177,7 @@ function detachBackgrounds(indices,kind){
  for(let i of targets){
   let a=list[i];if(!a)continue;
   if(kind!=='video')a.image='';
-  if(kind!=='photo')Object.assign(a,{clip:'',follow:false,start:0,duration:0,clipLength:.1,repeat:false});
+  if(kind!=='photo')Object.assign(a,{clip:'',follow:false,start:0,duration:0,clipLength:.1,loopMode:'auto',repeat:true});
   if(!a.clip&&!a.image)a.blank=false;
  }
  // Remaining scenes keep their previous calculated starting position.
