@@ -67,7 +67,7 @@ final class LivePreview implements TextureView.SurfaceTextureListener {
    mp.setOnVideoSizeChangedListener((v,w,h)->{if(player==v){videoW=w;videoH=h;transform();}});
    mp.setOnPreparedListener(v->{if(player!=v||spec==null)return;ready=true;videoW=v.getVideoWidth();videoH=v.getVideoHeight();transform();try{seek(targetPosition());}catch(Exception e){fail();}});
    mp.setOnSeekCompleteListener(v->{if(player!=v||spec==null)return;seeking=false;try{if(ended){v.pause();isPlaying=false;return;}v.start();isPlaying=true;handler.removeCallbacks(guard);handler.post(guard);}catch(Exception e){fail();}});
-   mp.setOnCompletionListener(v->{if(player!=v||spec==null)return;try{if(spec.optBoolean("repeat"))seek(startMs());else{ended=true;isPlaying=false;handler.removeCallbacks(guard);}}catch(Exception e){fail();}});
+   mp.setOnCompletionListener(v->{if(player!=v||spec==null)return;try{if(spec.optBoolean("repeat"))seek(targetPosition());else{ended=true;isPlaying=false;handler.removeCallbacks(guard);}}catch(Exception e){fail();}});
    mp.setOnErrorListener((v,a,b)->{if(player==v)fail();return true;});
    mp.prepareAsync();
   }catch(Exception e){fail();}
