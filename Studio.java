@@ -106,13 +106,13 @@ public class Studio extends Activity {
   @JavascriptInterface public void pickVideo(){
    runOnUiThread(()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("video/*").addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),10));
   }
-  @JavascriptInterface public void thumb(String id,float start,float elapsed,int seq){
+  @JavascriptInterface public void thumb(String id,float start,float elapsed,float clipLength,int seq){
    latest=seq;
    previews.execute(()->{
     if(latest!=seq||dead)return;
     try{
      if(!previewId.equals(id)){resetPreview();previewSource=new Footage(Studio.this,id);previewId=id;}
-     String url=previewSource.preview((long)(start*1000000),(long)(elapsed*1000000));
+     String url=previewSource.preview((long)(start*1000000),(long)(elapsed*1000000),(long)(clipLength*1000000));
      if(seq==latest)js("clipFrame("+seq+",'"+url+"')");
     }catch(Exception e){resetPreview();js("clipFrame("+seq+",'')");}
    });
@@ -160,7 +160,7 @@ public class Studio extends Activity {
     check();int i=ends.size();JSONObject current=new JSONObject(spec);
     if(i>0&&current.optBoolean("follow")&&current.optString("clip").equals(clips.get(i-1).optString("clip"))){
      double seconds=(ends.get(i-1)-(i==1?0:ends.get(i-2)))*.2;
-     current.put("start",(clips.get(i-1).optDouble("start",0)+seconds)%Math.max(.1,current.optDouble("duration",1)));
+     current.put("start",Math.min(Math.max(0,(clips.get(i-1).optDouble("start",0)+seconds)),Math.max(0,current.optDouble("duration",1)-current.optDouble("clipLength",1))));
     }
     clips.add(current);
     try(OutputStream o=new FileOutputStream(new File(dir,i+".jpg"))){o.write(Base64.decode(jpg,Base64.DEFAULT));}

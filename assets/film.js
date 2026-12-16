@@ -54,18 +54,44 @@ function filmAll(){
 function pickClip(){stopPlay();pendingItem=scene();phone.pickVideo()}
 function gotClip(id,duration){
  if(!p||!p.scenes.includes(pendingItem))return
- Object.assign(pendingItem,{type:6,follow:false,clip:id,start:0,duration,zoom:1,x:.5,y:.5})
+ Object.assign(pendingItem,{type:6,follow:false,clip:id,start:0,duration,clipLength:Math.min(6,duration),zoom:1,x:.5,y:.5})
  change();refresh();toast('배경 영상 연결 · 원본 소리 끔')
+}
+function safeVideoLength(x){return Math.max(.1,Math.min(x.duration||.1,x.clipLength||6))}
+function clampClipStart(x,v){
+ let max=Math.max(0,(x.duration||.1)-safeVideoLength(x))
+ x.start=Math.min(max,Math.max(0,+v||0))
+}
+function clampClipLength(x,v){
+ x.clipLength=Math.min(Math.max(.1,x.duration-x.start),Math.max(.1,+v||.1))
+ if(x.start+x.clipLength>x.duration)x.start=Math.max(0,x.duration-x.clipLength)
+}
+function clipControls(x){
+ let maxStart=Math.max(0,x.duration-safeVideoLength(x)),maxLength=Math.max(.1,x.duration-x.start)
+ return '<div class="card"><small>원본 '+x.duration.toFixed(1)+'초 · 선택 구간 재생 후 마지막 화면 유지</small>'+
+ '<label>재생 시작　<span>'+x.start.toFixed(1)+'초</span></label><input type="range" min="0" max="'+maxStart.toFixed(1)+'" step=".1" value="'+x.start.toFixed(1)+'" oninput="clampClipStart(scene(),this.value);syncClipUI(this)">'+
+ '<input type="number" aria-label="재생 시작 초" min="0" max="'+maxStart.toFixed(1)+'" step=".1" value="'+x.start.toFixed(1)+'" oninput="clampClipStart(scene(),this.value);syncClipUI(this)">'+
+ '<label>재생 길이　<span>'+safeVideoLength(x).toFixed(1)+'초</span></label><input type="range" min=".1" max="'+maxLength.toFixed(1)+'" step=".1" value="'+safeVideoLength(x).toFixed(1)+'" oninput="clampClipLength(scene(),this.value);syncClipUI(this)">'+
+ '<input type="number" aria-label="재생 길이 초" min=".1" max="'+maxLength.toFixed(1)+'" step=".1" value="'+safeVideoLength(x).toFixed(1)+'" oninput="clampClipLength(scene(),this.value);syncClipUI(this)">'+
+ '</div>'
+}
+function syncClipUI(input){
+ let card=input.closest('.card'),x=scene(),ranges=card.querySelectorAll('input[type=range]'),numbers=card.querySelectorAll('input[type=number]'),labels=card.querySelectorAll('label span')
+ let maxStart=Math.max(0,x.duration-safeVideoLength(x)),maxLength=Math.max(.1,x.duration-x.start)
+ ranges[0].max=numbers[0].max=maxStart.toFixed(1);ranges[0].value=numbers[0].value=x.start.toFixed(1)
+ ranges[1].max=numbers[1].max=maxLength.toFixed(1);ranges[1].value=numbers[1].value=safeVideoLength(x).toFixed(1)
+ labels[0].textContent=x.start.toFixed(1)+'초';labels[1].textContent=safeVideoLength(x).toFixed(1)+'초'
+ change()
 }
 function filmOptions(x){
  return '<div class="row"><button onclick="pics.click()">사진 선택</button><button onclick="pickClip()">배경 영상</button></div>'+
- (x.clip?'<div class="card"><small>원본 '+x.duration.toFixed(1)+'초 · 음소거 · 끝나면 반복</small>'+(x.follow?'<div class="row"><small>앞 장면의 영상이 끝나는 지점에서 이어져요</small><button onclick="scene().follow=false;change();refresh()">직접 지정</button></div>':field('start','시작 지점 (초)','scene()','number'))+'<div class="row"><button onclick="carry()">다음 장면에 이어 붙이기</button><button onclick="scene().clip=\'\';change();refresh()">연결 해제</button></div></div>':'')+
+ (x.clip?clipControls(x)+(x.follow?'<div class="row"><small>앞 장면의 배경 영상 뒤에서 이어져요</small><button onclick="scene().follow=false;change();refresh()">시작점 직접 지정</button></div>':'')+'<div class="row"><button onclick="carry()">다음 장면에 이어 붙이기</button><button onclick="scene().clip=\'\';change();refresh()">연결 해제</button></div>':'')+
  ((x.image||x.clip)?'<button style="width:100%;color:#bdefff" onclick="fillBackground()">다음 빈 장면까지 배경 이어 쓰기</button>':'')+field('tag','왼쪽 위 이름 · 비우면 숨김')+'<button class="ghost" onclick="filmAll()">전체 장면에 다큐 형식 적용</button>'
 }
 function carry(){
  let a=scene(),b=p.scenes[s+1];if(!b)return toast('다음 장면을 먼저 추가하세요')
  let {clip,duration,zoom,x,y}=a
- Object.assign(b,{clip,duration,zoom,x,y,follow:true,type:6,start:Math.round(((a.start+seconds(a))%duration)*100)/100})
+ Object.assign(b,{clip,duration,clipLength:safeVideoLength(a),zoom,x,y,follow:true,type:6,start:Math.round(Math.min(duration-safeVideoLength(a),a.start+seconds(a))*10)/10})
  s++;change();refresh()
 }
 function styles(){
@@ -82,7 +108,7 @@ function clipFrame(n,url){
 function requestThumb(a){
  clearTimeout(clipTimer)
  if(!a.clip||a.type!==6||running)return
- phone.thumb(a.clip,a.start,playing?(Date.now()-clipTime)/1000:0,++clipIndex)
+ phone.thumb(a.clip,a.start,playing?(Date.now()-clipTime)/1000:0,safeVideoLength(a),++clipIndex)
 }
 function recordUI(x){
  return '<div class="card"><b>내 목소리'+(x.take?' · '+takeLength(x).toFixed(1)+'초':'')+'</b><p>'+esc(x.say||x.caption||'먼저 장면에서 자막을 입력하세요.')+'</p><div class="row"><button style="background:#ff7366;color:#191419" onclick="recordNow()">'+(x.take?'다시 녹음':'● 녹음')+'</button>'+(x.take?'<button onclick="hear()">▶ 듣기</button><button onclick="dropTake()">삭제</button>':'')+'</div><small>녹음이 있으면 이 장면은 내 목소리로 저장돼요.</small></div>'
@@ -120,8 +146,8 @@ function fillBackground(){
  if(!confirm('다음 '+targets.length+'개 장면까지 이 배경을 이어 쓸까요? 기존 자막과 녹음은 유지돼요.'))return
  let {clip,duration,zoom,x,y,image,start}=a,prev=a
  for(let b of targets){
-  if(clip)start=(start+seconds(prev))%Math.max(.1,duration)
-  Object.assign(b,{clip,duration,zoom,x,y,image:clip?'':image,type:6,start,follow:!!clip})
+  if(clip)start=Math.min(Math.max(0,start+seconds(prev)),Math.max(0,duration-safeVideoLength(prev)))
+  Object.assign(b,{clip,duration,clipLength:clip?safeVideoLength(prev):undefined,zoom,x,y,image:clip?'':image,type:6,start,follow:!!clip})
   prev=b
  }
  change();persist();refresh();toast(targets.length+'개 장면에 적용했어요')

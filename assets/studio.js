@@ -25,7 +25,9 @@ function clean(o){
  return {size:Math.min(1.45,Math.max(.65,+o.size||1)),lift:Math.max(0,Math.min(.4,+o.lift||0)),dim:Math.max(0,Math.min(.65,+o.dim||0)),italic:o.italic!==false,badge:o.badge!==false,tint:/^#[a-f0-9]{6}$/i.test(o.tint)?o.tint:'#bdefff',title:str(o.title,70)||'새 프로젝트',brand:str(o.brand,28)||'JSPYT',color:/^#[a-f0-9]{6}$/i.test(o.color)?o.color:'#ffab52',voice:str(o.voice),speed:Math.min(1.5,Math.max(.6,+o.speed||1)),pitch:Math.min(1.4,Math.max(.7,+o.pitch||1)),audio:o.audio!==false,images:{},scenes:a.map((c,i)=>{
  let img=c.image||o.images?.[c.photo]
  let line=str(c.caption,300)
- return {follow:c.follow===true,clip:/^[a-f0-9-]{36}$/.test(c.clip)?c.clip:'',start:Math.max(0,+c.start||0),duration:Math.max(0,+c.duration||0),take:typeof c.take==='string'&&/^UklGR[a-zA-Z0-9+/=]+$/.test(c.take)?c.take:'',type:types[+c.type]?+c.type:0,title:str(c.title,80),accent:str(c.accent,40),tag:str(c.tag,60),details:str(c.details,500),caption:line,say:str(c.say,800),seconds:Math.max(1,Math.min(120,+c.seconds||Math.max(3,Math.ceil(line.length/6)))),short:c.short!==false,image:typeof img==='string'&&/^data:image\/(jpeg|png|webp);base64,/.test(img)?img:'',zoom:Math.min(3,Math.max(1,+c.zoom||1)),x:Math.max(0,Math.min(1,+(c.x??.5))),y:Math.max(0,Math.min(1,+(c.y??.5)))}
+ const duration=Math.max(0,+c.duration||0),start=Math.min(Math.max(0,+c.start||0),Math.max(0,duration-.1))
+ const clipLength=Math.max(.1,Math.min(Math.max(.1,duration-start),+c.clipLength||Math.min(6,Math.max(.1,duration-start))))
+ return {follow:c.follow===true,clip:/^[a-f0-9-]{36}$/.test(c.clip)?c.clip:'',start,duration,clipLength,take:typeof c.take==='string'&&/^UklGR[a-zA-Z0-9+/=]+$/.test(c.take)?c.take:'',type:types[+c.type]?+c.type:0,title:str(c.title,80),accent:str(c.accent,40),tag:str(c.tag,60),details:str(c.details,500),caption:line,say:str(c.say,800),seconds:Math.max(1,Math.min(120,+c.seconds||Math.max(3,Math.ceil(line.length/6)))),short:c.short!==false,image:typeof img==='string'&&/^data:image\/(jpeg|png|webp);base64,/.test(img)?img:'',zoom:Math.min(3,Math.max(1,+c.zoom||1)),x:Math.max(0,Math.min(1,+(c.x??.5))),y:Math.max(0,Math.min(1,+(c.y??.5)))}
  })}
 }
 function packed(){
@@ -123,7 +125,7 @@ async function draw(c,item,vert,hd,num,overlay=false){
 async function preview(frame=false){
  if(!frame){
   clearTimeout(clipTimer);clipIndex++
-  let a=scene(),k=a.type===6&&a.clip?a.clip+'-'+a.start:''
+  let a=scene(),k=a.type===6&&a.clip?a.clip+'-'+a.start+'-'+a.clipLength:''
   if(cacheKey!==k||playing||(k&&!cacheImg)){cacheImg='';cacheKey=k;clipTime=Date.now();if(k)requestThumb(a);else phone.releaseClip()}
  }
  let n=++serial,c=document.createElement('canvas')
@@ -193,7 +195,7 @@ function begin(hd){full=hd;running=true;meter.hidden=false;meter.value=0;phase.t
 async function sendFrame(i){
  try{phase.textContent='장면 준비 · '+(i+1)+' / '+queue.length;meter.value=i/queue.length*35
  let x=queue[i],c=document.createElement('canvas');let video=x.type===6&&!!x.clip;await draw(c,x,ratio,full,i,video)
- phone.frame(c.toDataURL(video?'image/png':'image/jpeg',.96).split(',')[1],p.audio?(x.say||x.caption):'',Math.ceil((x.seconds||3)*5),i===queue.length-1,x.take,JSON.stringify(video?{follow:x.follow,duration:x.duration,clip:x.clip,start:x.start,zoom:x.zoom,x:x.x,y:x.y}:{}))
+ phone.frame(c.toDataURL(video?'image/png':'image/jpeg',.96).split(',')[1],p.audio?(x.say||x.caption):'',Math.ceil((x.seconds||3)*5),i===queue.length-1,x.take,JSON.stringify(video?{follow:x.follow,duration:x.duration,clipLength:x.clipLength,clip:x.clip,start:x.start,zoom:x.zoom,x:x.x,y:x.y}:{}))
  }catch(e){phone.abort();finished(e.message)}
 }
 function encoding(v){phase.textContent='영상 변환 · '+v+'%';meter.value=35+.65*v}
