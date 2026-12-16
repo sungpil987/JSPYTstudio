@@ -13,6 +13,18 @@ import java.io.*;
 import org.json.*;
 
 public class Studio extends Activity {
+ final Narrator mic=new Narrator(this);
+ final ArrayList<JSONObject> clips=new ArrayList<>();
+ final ExecutorService previews=Executors.newSingleThreadExecutor();
+ volatile int latest;
+ Footage previewSource;String previewId="";
+ void resetPreview(){
+  if(previewSource!=null)previewSource.close();previewSource=null;previewId="";
+ }
+ public void onRequestPermissionsResult(int code,String[] perms,int[] results){
+  super.onRequestPermissionsResult(code,perms,results);
+  if(code==12)js("permissionDone("+(results.length>0&&results[0]==0)+")");
+ }
  WebView web; volatile TextToSpeech tts;volatile boolean ready,cancel,dead,busy;
  ExecutorService jobs=Executors.newSingleThreadExecutor(); File dir;
  ValueCallback<Uri[]> chooser; String backup;
@@ -50,6 +62,17 @@ public class Studio extends Activity {
  void finishVoice(String id,boolean ok){if(id.equals(waiting)&&latch!=null){spoken=ok;latch.countDown();}}
  protected void onActivityResult(int code,int result,Intent data){
   super.onActivityResult(code,result,data);
+  if(code==10&&result==RESULT_OK&&data!=null&&data.getData()!=null){
+   Uri u=data.getData();
+   previews.execute(()->{try{
+    getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    String id=UUID.nameUUIDFromBytes(u.toString().getBytes("UTF-8")).toString();
+    getSharedPreferences("clips",0).edit().putString(id,u.toString()).apply();
+    try(Footage f=new Footage(this,id)){
+     f.get(0,0,180,180).recycle();js("gotClip('"+id+"',"+(f.duration/1000000.0)+")");
+    }
+   }catch(Exception e){js("toast('영상 연결 실패 · 기기에 저장된 MP4를 선택하세요')");}});
+  }
   if(code==7&&chooser!=null){
    Uri[] uris=null;
    if(result==RESULT_OK&&data!=null){
@@ -80,6 +103,30 @@ public class Studio extends Activity {
  }
  File project(String key){if(!key.matches("[0-9]{10,16}"))throw new IllegalArgumentException();return new File(getFilesDir(),key+".json");}
  public class Bridge {
+  @JavascriptInterface public void pickVideo(){
+   runOnUiThread(()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("video/*").addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),10));
+  }
+  @JavascriptInterface public void thumb(String id,float start,float elapsed,int seq){
+   latest=seq;
+   previews.execute(()->{
+    if(latest!=seq||dead)return;
+    try{
+     if(!previewId.equals(id)){resetPreview();previewSource=new Footage(Studio.this,id);previewId=id;}
+     String url=previewSource.preview((long)(start*1000000),(long)(elapsed*1000000));
+     if(seq==latest)js("clipFrame("+seq+",'"+url+"')");
+    }catch(Exception e){resetPreview();js("clipFrame("+seq+",'')");}
+   });
+  }
+  @JavascriptInterface public void releaseClip(){previews.execute(Studio.this::resetPreview);}
+  @JavascriptInterface public void record(){
+   if(busy)return;
+   if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=0){
+    runOnUiThread(()->requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},12));return;
+   }
+   stop();mic.start();
+  }
+  @JavascriptInterface public void endRecord(){mic.finish();}
+  @JavascriptInterface public void listen(String data){stop();mic.play(data);}
   @JavascriptInterface public void leave(){runOnUiThread(()->finish());}
   @JavascriptInterface public String list(){
    JSONArray ids=new JSONArray();for(String s:getFilesDir().list())if(s.matches("[0-9]{10,16}[.]json"))ids.put(s.split("[.]")[0]);return ids.toString();
@@ -100,20 +147,21 @@ public class Studio extends Activity {
   @JavascriptInterface public void hear(String text,String voice,float speed,float pitch){
    if(busy)return;try{configure(voice,speed,pitch);if(tts.speak(text,0,null,"demo")<0)throw new IOException("음성 재생 실패");}catch(Exception e){js("toast("+JSONObject.quote(e.getMessage())+")");}
   }
-  @JavascriptInterface public void stop(){if(tts!=null)tts.stop();}
+  @JavascriptInterface public void stop(){mic.stopPlayer();if(tts!=null)tts.stop();}
   @JavascriptInterface public void abort(){cancel=true;stop();if(latch!=null)latch.countDown();}
-  @JavascriptInterface public void begin(int w,int h,boolean audio,String voice,float speed,float pitch){
-   if(busy)return;busy=true;cancel=false;ends.clear();width=w;height=h;sound=audio;stop();
+  @JavascriptInterface public void begin(int w,int h,boolean audio,boolean ai,String voice,float speed,float pitch){
+   if(busy)return;busy=true;cancel=false;ends.clear();clips.clear();width=w;height=h;sound=audio;stop();
    runOnUiThread(()->web.setKeepScreenOn(true));
-   jobs.execute(()->{try{clear();if(sound)configure(voice,speed,pitch);js("sendFrame(0)");}catch(Exception e){done(e.getMessage());}});
+   jobs.execute(()->{try{clear();if(ai)configure(voice,speed,pitch);js("sendFrame(0)");}catch(Exception e){done(e.getMessage());}});
   }
-  @JavascriptInterface public void frame(String jpg,String text,int ticks,boolean last){
+  @JavascriptInterface public void frame(String jpg,String text,int ticks,boolean last,String take,String spec){
    if(!busy)return;
    jobs.execute(()->{try{
-    check();int i=ends.size();
+    check();int i=ends.size();clips.add(new JSONObject(spec));
     try(OutputStream o=new FileOutputStream(new File(dir,i+".jpg"))){o.write(Base64.decode(jpg,Base64.DEFAULT));}
     File wav=null;
-    if(sound&&!text.trim().isEmpty()){
+    if(!take.isEmpty()){wav=new File(dir,"take.wav");Narrator.write(wav,take);}
+    else if(sound&&!text.trim().isEmpty()){
      wav=new File(dir,"line.wav");wav.delete();spoken=false;latch=new CountDownLatch(1);waiting=UUID.randomUUID().toString();
      if(tts.synthesizeToFile(text,null,wav,waiting)<0||!latch.await(90,TimeUnit.SECONDS))throw new IOException("더빙 실패. 한국어 음성 데이터를 확인하세요");
      check();if(!spoken)throw new IOException("더빙 오류. 다른 음성을 선택하세요");
@@ -122,12 +170,12 @@ public class Studio extends Activity {
     try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(pcm,true)))){Movie.append(wav,out,Math.min(600,Math.max(5,ticks)));}
     ends.add((int)(pcm.length()/9600));check();
     if(!last){js("sendFrame("+(i+1)+")");return;}
-    int[] lastPct={-1};Movie.render(dir,width,height,ends,sound,p->{check();if(lastPct[0]!=p){lastPct[0]=p;js("encoding("+p+")");}});
+    int[] lastPct={-1};Movie.render(Studio.this,clips,dir,width,height,ends,sound,p->{check();if(lastPct[0]!=p){lastPct[0]=p;js("encoding("+p+")");}});
     check();done(Movie.publish(Studio.this,dir));
    }catch(Exception e){done(cancel?"취소했어요":"출력 실패 · "+e.toString());}});
   }
  }
  public void onBackPressed(){js("goBack()");}
- protected void onPause(){js("persist()");super.onPause();}
- protected void onDestroy(){dead=true;new Bridge().abort();if(tts!=null)tts.shutdown();jobs.shutdownNow();web.destroy();super.onDestroy();}
+ protected void onPause(){mic.finish();mic.stopPlayer();js("persist()");super.onPause();}
+ protected void onDestroy(){dead=true;mic.finish();previews.execute(this::resetPreview);previews.shutdown();new Bridge().abort();if(tts!=null)tts.shutdown();jobs.shutdownNow();web.destroy();super.onDestroy();}
 }

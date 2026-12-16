@@ -1,0 +1,67 @@
+package kr.jspyt.studio;
+import android.content.*;
+import android.graphics.*;
+import android.media.MediaMetadataRetriever;
+import android.net.Uri;
+import android.util.Base64;
+import java.io.*;
+import org.json.*;
+
+final class Footage implements AutoCloseable {
+ final MediaMetadataRetriever media=new MediaMetadataRetriever();
+ final long duration;
+ static String link(Context c,String id)throws IOException{
+  if(!id.matches("[a-f0-9-]{36}"))throw new IOException("영상을 다시 연결하세요");
+  String s=c.getSharedPreferences("clips",0).getString(id,null);
+  if(s==null)throw new IOException("원본 영상을 다시 연결하세요");
+  return s;
+ }
+ Footage(Context c,String id)throws Exception{
+  try{
+   media.setDataSource(c,Uri.parse(link(c,id)));
+   duration=Long.parseLong(media.extractMetadata(9))*1000L;
+   if(duration<=0)throw new IOException("영상 길이 오류");
+  }catch(Exception e){close();throw new IOException("배경 영상을 열 수 없어요. 원본을 다시 선택하세요");}
+ }
+ Bitmap get(long start,long elapsed,int w,int h)throws IOException{
+  start=Math.min(Math.max(0,start),Math.max(0,duration-50000));
+  long time=start+elapsed%(duration-start);
+  Bitmap b=media.getScaledFrameAtTime(time,MediaMetadataRetriever.OPTION_CLOSEST,w,h);
+  if(b==null)b=media.getScaledFrameAtTime(time,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,w,h);
+  if(b==null)throw new IOException("이 영상은 읽지 못했어요. H.264 MP4를 선택하세요");
+  return b;
+ }
+ String preview(long start,long elapsed)throws IOException{
+  Bitmap b=get(start,elapsed,800,800);
+  ByteArrayOutputStream out=new ByteArrayOutputStream();
+  b.compress(Bitmap.CompressFormat.JPEG,85,out);b.recycle();
+  return "data:image/jpeg;base64,"+Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP);
+ }
+ public void close(){try{media.release();}catch(Exception ignored){}}
+
+ static class Layer implements AutoCloseable{
+  Footage footage;
+  Bitmap overlay,screen;
+  Canvas canvas;
+  Paint paint=new Paint(Paint.FILTER_BITMAP_FLAG);
+  long start;
+  float x,y,zoom;
+  final RectF dest=new RectF();
+  Layer(Context c,JSONObject spec,File path,int w,int h)throws Exception{
+   start=(long)(spec.optDouble("start",0)*1000000);
+   x=(float)spec.optDouble("x",.5);y=(float)spec.optDouble("y",.5);zoom=(float)spec.optDouble("zoom",1);
+   overlay=BitmapFactory.decodeFile(path.getPath());screen=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+   canvas=new Canvas(screen);footage=new Footage(c,spec.getString("clip"));
+  }
+  Bitmap composite(long elapsed)throws Exception{
+   int w=screen.getWidth(),h=screen.getHeight();
+   Bitmap picture=footage.get(start,elapsed,w,h);
+   float r=Math.max((float)w/picture.getWidth(),(float)h/picture.getHeight())*zoom;
+   float a=r*picture.getWidth(),b=r*picture.getHeight(),left=(w-a)*x,top=(h-b)*y;
+   dest.set(left,top,left+a,top+b);
+   canvas.drawColor(Color.BLACK);canvas.drawBitmap(picture,null,dest,paint);picture.recycle();
+   canvas.drawBitmap(overlay,0,0,paint);return screen;
+  }
+  public void close(){footage.close();overlay.recycle();screen.recycle();}
+ }
+}
