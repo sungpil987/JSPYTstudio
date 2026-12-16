@@ -48,7 +48,7 @@ function filmAll(){
 function pickClip(){stopPlay();pendingItem=scene();phone.pickVideo()}
 function gotClip(id,duration){
  if(!p||!p.scenes.includes(pendingItem))return
- Object.assign(pendingItem,{type:6,blank:false,follow:false,clip:id,start:0,duration,clipLength:Math.min(6,duration),zoom:1,x:.5,y:.5})
+ Object.assign(pendingItem,{type:6,blank:false,follow:false,image:'',clip:id,start:0,duration,clipLength:Math.min(6,duration),zoom:1,x:.5,y:.5})
  change();refresh();toast('배경 영상 연결 · 원본 소리 끔')
 }
 function safeVideoLength(x){return Math.max(.1,Math.min(x.duration||.1,x.clipLength||6))}
@@ -79,13 +79,13 @@ function syncClipUI(input){
 }
 function filmOptions(x){
  return '<div class="row"><button onclick="pics.click()">사진 선택</button><button onclick="pickClip()">배경 영상</button></div>'+
- (x.clip?clipControls(x)+(x.follow?'<div class="row"><small>앞 장면의 배경 영상 뒤에서 이어져요</small><button onclick="scene().follow=false;change();refresh()">시작점 직접 지정</button></div>':'')+'<div class="row"><button onclick="carry()">다음 장면에 이어 붙이기</button><button onclick="scene().clip=\'\';change();refresh()">연결 해제</button></div>':'')+
+ backgroundRemovalUI(x)+(x.clip?clipControls(x)+(x.follow?'<div class="row"><small>앞 장면의 배경 영상 뒤에서 이어져요</small><button onclick="scene().follow=false;change();refresh()">시작점 직접 지정</button></div>':'')+'<div class="row"><button onclick="carry()">다음 장면에 이어 붙이기</button></div>':'')+
  ((x.image||x.clip)?'<button style="width:100%;color:#bdefff" onclick="fillBackground()">다음 빈 장면까지 배경 이어 쓰기</button>':'')+field('tag','왼쪽 위 이름 · 비우면 숨김')+'<button class="ghost" onclick="filmAll()">전체 장면에 다큐 형식 적용</button>'
 }
 function carry(){
  let a=scene(),b=p.scenes[s+1];if(!b)return toast('다음 장면을 먼저 추가하세요')
  let {clip,duration,zoom,x,y}=a
- Object.assign(b,{blank:false,clip,duration,clipLength:safeVideoLength(a),zoom,x,y,follow:true,type:6,start:Math.round(Math.min(duration-safeVideoLength(a),a.start+seconds(a))*10)/10})
+ Object.assign(b,{blank:false,image:'',clip,duration,clipLength:safeVideoLength(a),zoom,x,y,follow:true,type:6,start:Math.round(Math.min(duration-safeVideoLength(a),a.start+seconds(a))*10)/10})
  s++;change();refresh()
 }
 function styles(){
@@ -143,4 +143,53 @@ function fillBackground(){
   prev=b
  }
  change();persist();refresh();toast(targets.length+'개 장면에 적용했어요')
+}
+
+function adjacentBackgrounds(){
+ let a=scene(),ids=[s];if(!a.clip&&!a.image)return [];
+ for(let i=s+1;i<p.scenes.length;i++){
+  let b=p.scenes[i],same=a.clip?b.clip===a.clip&&b.follow:!b.clip&&b.image===a.image;
+  if(!same)break;ids.push(i);
+ }return ids;
+}
+function backgroundGroup(){
+ let a=scene();return a.visualGroup?p.scenes.map((b,i)=>b.visualGroup===a.visualGroup&&(b.image||b.clip)?i:-1).filter(i=>i>=0):[];
+}
+function backgroundRemovalUI(a){
+ if(!a.image&&!a.clip)return '<small>연결된 배경 없음</small>';
+ let out='<div class="card"><b>배경 제거</b><div class="row">';
+ if(a.image)out+='<button class="danger" onclick="removeBackground(\'photo\')">사진 제거</button>';
+ if(a.clip)out+='<button class="danger" onclick="removeBackground(\'video\')">영상 제거</button>';
+ out+='</div><button class="wide danger" onclick="removeBackground(\'all\')">현재 장면 배경 모두 제거</button>';
+ let adjacent=adjacentBackgrounds(),group=backgroundGroup();
+ if(adjacent.length>1)out+='<button class="wide danger" onclick="removeBackground(\'chain\')">현재부터 이어진 배경 제거 ('+adjacent.length+'장면)</button>';
+ if(group.length>1)out+='<button class="wide danger" onclick="removeBackground(\'group\')">자료 그룹 배경 제거 ('+group.length+'장면)</button>';
+ return out+'<small>대본·자막·더빙·장면 길이와 휴대폰 원본 파일은 그대로 유지됩니다.</small></div>';
+}
+function detachBackgrounds(indices,kind){
+ const list=p.scenes,targets=new Set(indices);
+ // Snapshot effective video starts before breaking any follow chain.
+ const starts=list.map(a=>a.start);
+ for(let i=1;i<list.length;i++){let a=list[i],b=list[i-1];if(a.clip&&a.follow&&a.clip===b.clip)starts[i]=Math.min(starts[i-1]+seconds(b),Math.max(0,a.duration-safeVideoLength(a)))}
+ for(let i of targets){
+  let a=list[i];if(!a)continue;
+  if(kind!=='video')a.image='';
+  if(kind!=='photo')Object.assign(a,{clip:'',follow:false,start:0,duration:0,clipLength:.1,repeat:false});
+  if(!a.clip&&!a.image)a.blank=false;
+ }
+ // Remaining scenes keep their previous calculated starting position.
+ for(let i=0;i<list.length;i++){
+  let a=list[i];
+  if(a.follow&&(!a.clip||i===0||list[i-1].clip!==a.clip)){
+   a.follow=false;if(a.clip)a.start=starts[i];
+  }
+ }
+}
+function removeBackground(kind){
+ if(!p||running||productionBusy)return;
+ let ids=kind==='chain'?adjacentBackgrounds():kind==='group'?backgroundGroup():[s];
+ ids=ids.filter(i=>{let a=p.scenes[i];return kind==='photo'?!!a.image:kind==='video'?!!a.clip:!!(a.image||a.clip)});
+ if(!ids.length)return toast('제거할 배경이 없어요');
+ if(!confirm(ids.length+'개 장면의 '+(kind==='photo'?'사진':kind==='video'?'영상':'배경')+'을 제거할까요? 자막과 더빙, 원본 파일은 유지됩니다.'))return;
+ stopPlay();detachBackgrounds(ids,kind);clearTimeout(clipTimer);clipIndex++;cacheKey='';cacheImg='';phone.releaseClip();change();persist();refresh();toast(dirty?'배경 제거됨 · 저장 공간을 확인하세요':ids.length+'개 장면 배경 제거 완료');
 }

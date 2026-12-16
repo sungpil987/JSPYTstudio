@@ -144,13 +144,13 @@ function refresh(){
   ui='<div class="row"><select onchange="scene().type=+this.value;change();refresh()">'+types.map((v,i)=>'<option value="'+i+'" '+(x.type===i?'selected':'')+'>'+v+'</option>').join('')+'</select><button onclick="pics.click()">사진 여러 장</button></div>'
   ui+=x.type===6?filmOptions(x):field('title','제목')+field('accent','강조 문구')+field('tag','작은 제목')
   if(x.type===6)ui+=docFields(x)+batchButtons();
-  if(x.type!==6)ui+='<button style="width:100%;color:#bdefff" onclick="pickClip()">＋ 다큐 배경 영상 넣기</button>'
+  if(x.type!==6)ui+='<button style="width:100%;color:#bdefff" onclick="pickClip()">＋ 다큐 배경 영상 넣기</button>'+backgroundRemovalUI(x)
   if([0,2,4].includes(x.type))ui+=field('details',x.type===2?'한 줄에 항목|숫자 · 예) 타자 A|0.300 (최대 5개)':x.type===0?'목차 · 한 줄씩 최대 3개':'한 줄씩 최대 5개','scene()','area')
   ui+=field('caption','화면 자막 · 기본 더빙 문장','scene()','area')+field('seconds','최소 표시 시간 (초) · 더빙이 길면 자동 연장','scene()','number')
   ui+='<div class="row"><button onclick="edit(0)">＋ 추가</button><button onclick="edit(1)">복제</button><button onclick="edit(2)" class="danger">삭제</button></div><div class="row"><button onclick="edit(3)">이전으로 이동</button><button onclick="edit(4)">다음으로 이동</button></div>'
  }else if(tab===1){
   ui=styles()+fontUI()+field('brand','채널 이름','p')+field('color','강조 색상','p','color')+'<div class="row">'+['#ffab52','#ff795c','#84caff','#67dfb1','#ba98ff'].map(c=>'<button style="background:'+c+';height:35px" onclick="p.color=\''+c+'\';change();refresh()"></button>').join('')+'</div><h3>사진 구도</h3><button onclick="pics.click()">현재 장면부터 사진 넣기</button>'
-  if(x.image||x.clip)ui+=range('zoom','확대',1,3)+range('x','가로 위치',0,1)+range('y','세로 위치',0,1)+'<button onclick="scene().image=\'\';scene().clip=\'\';change();refresh()">사진 제거</button>'
+  if(x.image||x.clip)ui+=range('zoom','확대',1,3)+range('x','가로 위치',0,1)+range('y','세로 위치',0,1)+backgroundRemovalUI(x)
    ui+=motionUI(x);
  }else if(tab===2){
   ui=fullVoiceUI()+audioControls(x)+trimUI(x)+recordUI(x)+'<label><input type="checkbox" '+(p.audio?'checked':'')+' onchange="p.audio=this.checked;change()"> 녹음 없는 장면에 AI 더빙</label><label>휴대폰 오프라인 음성</label><select onchange="p.voice=this.value;change()"><option value="">기본 한국어</option>'+JSON.parse(phone.voices()).map(v=>'<option '+(p.voice===v?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select>'
