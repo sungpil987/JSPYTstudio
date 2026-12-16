@@ -54,18 +54,18 @@ function filmAll(){
 function pickClip(){stopPlay();pendingItem=scene();phone.pickVideo()}
 function gotClip(id,duration){
  if(!p||!p.scenes.includes(pendingItem))return
- Object.assign(pendingItem,{type:6,clip:id,start:0,duration,zoom:1,x:.5,y:.5})
+ Object.assign(pendingItem,{type:6,follow:false,clip:id,start:0,duration,zoom:1,x:.5,y:.5})
  change();refresh();toast('배경 영상 연결 · 원본 소리 끔')
 }
 function filmOptions(x){
  return '<div class="row"><button onclick="pics.click()">사진 선택</button><button onclick="pickClip()">배경 영상</button></div>'+
- (x.clip?'<div class="card"><small>원본 '+x.duration.toFixed(1)+'초 · 음소거 · 끝나면 반복</small>'+field('start','시작 지점 (초)','scene()','number')+'<div class="row"><button onclick="carry()">다음 장면에 이어 붙이기</button><button onclick="scene().clip=\'\';change();refresh()">연결 해제</button></div></div>':'')+
- field('tag','왼쪽 위 이름 · 비우면 숨김')+'<button class="ghost" onclick="filmAll()">전체 장면에 다큐 형식 적용</button>'
+ (x.clip?'<div class="card"><small>원본 '+x.duration.toFixed(1)+'초 · 음소거 · 끝나면 반복</small>'+(x.follow?'<div class="row"><small>앞 장면의 영상이 끝나는 지점에서 이어져요</small><button onclick="scene().follow=false;change();refresh()">직접 지정</button></div>':field('start','시작 지점 (초)','scene()','number'))+'<div class="row"><button onclick="carry()">다음 장면에 이어 붙이기</button><button onclick="scene().clip=\'\';change();refresh()">연결 해제</button></div></div>':'')+
+ ((x.image||x.clip)?'<button style="width:100%;color:#bdefff" onclick="fillBackground()">다음 빈 장면까지 배경 이어 쓰기</button>':'')+field('tag','왼쪽 위 이름 · 비우면 숨김')+'<button class="ghost" onclick="filmAll()">전체 장면에 다큐 형식 적용</button>'
 }
 function carry(){
  let a=scene(),b=p.scenes[s+1];if(!b)return toast('다음 장면을 먼저 추가하세요')
  let {clip,duration,zoom,x,y}=a
- Object.assign(b,{clip,duration,zoom,x,y,type:6,start:Math.round(((a.start+seconds(a))%duration)*100)/100})
+ Object.assign(b,{clip,duration,zoom,x,y,follow:true,type:6,start:Math.round(((a.start+seconds(a))%duration)*100)/100})
  s++;change();refresh()
 }
 function styles(){
@@ -107,4 +107,22 @@ function micEnd(data,msg){
   else{change();persist();refresh();msg='내 목소리 저장 완료'}
  }
  micItem=null;toast(msg)
+}
+function fillBackground(){
+ const a=scene()
+ if(!a.clip&&!a.image)return toast('먼저 사진이나 영상을 선택하세요')
+ let targets=[]
+ for(let i=s+1;i<p.scenes.length;i++){
+  let x=p.scenes[i];if(x.image||x.clip)break
+  targets.push(x)
+ }
+ if(!targets.length)return toast('바로 뒤에 배경이 비어 있는 장면이 없어요')
+ if(!confirm('다음 '+targets.length+'개 장면까지 이 배경을 이어 쓸까요? 기존 자막과 녹음은 유지돼요.'))return
+ let {clip,duration,zoom,x,y,image,start}=a,prev=a
+ for(let b of targets){
+  if(clip)start=(start+seconds(prev))%Math.max(.1,duration)
+  Object.assign(b,{clip,duration,zoom,x,y,image:clip?'':image,type:6,start,follow:!!clip})
+  prev=b
+ }
+ change();persist();refresh();toast(targets.length+'개 장면에 적용했어요')
 }

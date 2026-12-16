@@ -157,7 +157,12 @@ public class Studio extends Activity {
   @JavascriptInterface public void frame(String jpg,String text,int ticks,boolean last,String take,String spec){
    if(!busy)return;
    jobs.execute(()->{try{
-    check();int i=ends.size();clips.add(new JSONObject(spec));
+    check();int i=ends.size();JSONObject current=new JSONObject(spec);
+    if(i>0&&current.optBoolean("follow")&&current.optString("clip").equals(clips.get(i-1).optString("clip"))){
+     double seconds=(ends.get(i-1)-(i==1?0:ends.get(i-2)))*.2;
+     current.put("start",(clips.get(i-1).optDouble("start",0)+seconds)%Math.max(.1,current.optDouble("duration",1)));
+    }
+    clips.add(current);
     try(OutputStream o=new FileOutputStream(new File(dir,i+".jpg"))){o.write(Base64.decode(jpg,Base64.DEFAULT));}
     File wav=null;
     if(!take.isEmpty()){wav=new File(dir,"take.wav");Narrator.write(wav,take);}

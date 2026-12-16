@@ -38,8 +38,8 @@ public class Smoke extends Instrumentation {
    eval("renderBox.close();goHome();filmDemo();p.audio=false;tab=2;refresh();recordNow()");
    waitFor("!endMic.disabled");Thread.sleep(1150);eval("phone.endRecord()");
    waitFor("!micItem && scene().take.length>1000");
-   eval("scene().clip='"+id+"';scene().seconds=2;scene().start=3.1;scene().duration=12;p.scenes.length=1;refresh()");
-   waitFor("cacheImg.length>1000");
+   eval("scene().clip='"+id+"';scene().seconds=2;scene().start=3.1;scene().duration=12;p.scenes[1].image='';p.scenes[1].seconds=1;window.confirm=()=>true;fillBackground();refresh()");
+   waitFor("cacheImg.length>1000 && p.scenes[1].follow");
    eval("output();begin(false)");
    waitFor("!running && desc.textContent.startsWith('Movies/')");
    b.putString("recorded",eval("desc.textContent"));b.putString("verification","PASS");finish(-1,b);
