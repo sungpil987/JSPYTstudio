@@ -49,11 +49,12 @@ final class Narrator {
  }
  synchronized void playFile(File f)throws Exception{stopPlayer();try{player=new MediaPlayer();player.setDataSource(f.getPath());player.prepare();player.start();}catch(Exception e){stopPlayer();throw e;}}
  synchronized void playPart(File f,float start,float end,float gain)throws Exception{playFile(f);MediaPlayer active=player;active.setVolume(Math.min(1,Math.max(0,gain)),Math.min(1,Math.max(0,gain)));int at=(int)(Math.max(0,start)*1000);active.seekTo(Math.min(at,Math.max(0,active.getDuration()-1)));if(end>start)new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{synchronized(Narrator.this){if(player==active)stopPlayer();}},(long)((end-start)*1000));}
- synchronized void play(String data){
+ synchronized void play(String data){playAt(data,0);}
+ synchronized void playAt(String data,float offset){
   stopPlayer();
   try{
    File f=new File(host.getCacheDir(),"listen.wav");write(f,data);
-   player=new MediaPlayer();player.setDataSource(f.getPath());player.prepare();player.start();f.delete();
+   player=new MediaPlayer();player.setDataSource(f.getPath());player.prepare();if(offset>0)player.seekTo(Math.min((int)(offset*1000),Math.max(0,player.getDuration()-1)));player.start();f.delete();
   }catch(Exception e){stopPlayer();host.js("toast('녹음을 재생할 수 없어요')");}
  }
 }

@@ -31,3 +31,6 @@ Project tab → ZIP 전체 백업, home → ZIP 프로젝트 복원. Archives in
 - 3.0 uses separate package doc30 so debug APKs do not overwrite 2.1. ZIP backup/restore transfers full projects. Long real-device export still needs testing; use 720p/15fps for first run.
 
 - Visual groups: optional integer scene field `visualGroup` (1–400). Batch placement mode “자료 그룹 번호” assigns one numbered photo/video to every scene in its group; matching video scenes continue the source range where possible. A group list can be copied from the production tab. Projects without groups still use normal scene numbering.
+
+## 3.1 playback and fonts
+Immersive Android layout with system bars hidden and cutout/keyboard insets, dedicated preview fullscreen toggle, continuously updating playback position, pause/resume and timeline scrubbing including in-scene video and photo movement. Imported voice resumes at its trimmed time; TTS preview after seeking uses an estimated text position, not exact audio alignment. Custom TTF/OTF/WOFF/WOFF2 (up to 8 MiB) is loaded using FontFace, saved inside project JSON and ZIP, applied to canvas preview and export. Korean glyph coverage depends on font. 3.1 installs separately (doc31); export ZIP from 3.0 and restore in 3.1 before removing old app.

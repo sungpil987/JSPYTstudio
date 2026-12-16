@@ -12,7 +12,7 @@ function fromText(){
 function clean(o){
  const str=(v,n=160)=>typeof v==='string'?v.slice(0,n):''
  let a=o.scenes||[{}];if(!Array.isArray(a)||!a.length||a.length>400)throw Error('장면은 1~400개까지 가능해요')
- return {uploadTitle:str(o.uploadTitle,100),uploadDescription:str(o.uploadDescription,5000),hashtags:str(o.hashtags,500),thumbnailText:str(o.thumbnailText,120),thumbnailPrompt:str(o.thumbnailPrompt,1000),fps:[15,20,30].includes(+o.fps)?+o.fps:30,series:str(o.series,80),musicId:validAudio(o.musicId),musicName:str(o.musicName,120),musicVolume:Math.max(0,Math.min(1,Number.isFinite(+o.musicVolume)?+o.musicVolume:.12)),musicLoop:o.musicLoop!==false,size:Math.min(1.45,Math.max(.65,+o.size||1)),lift:Math.max(0,Math.min(.4,+o.lift||0)),dim:Math.max(0,Math.min(.65,+o.dim||0)),italic:o.italic===true,badge:o.badge===true,tint:/^#[a-f0-9]{6}$/i.test(o.tint)?o.tint:'#bdefff',title:str(o.title,70)||'새 프로젝트',brand:str(o.brand,28)||'미지각',color:/^#[a-f0-9]{6}$/i.test(o.color)?o.color:'#ffab52',voice:str(o.voice),speed:Math.min(1.5,Math.max(.6,+o.speed||1)),pitch:Math.min(1.4,Math.max(.7,+o.pitch||1)),audio:o.audio!==false,images:{},scenes:a.map((c,i)=>{
+ return {fontData:validFontData(o.fontData),fontName:str(o.fontName,160),fontWeight:[400,500,600,700,900].includes(+o.fontWeight)?+o.fontWeight:400,uploadTitle:str(o.uploadTitle,100),uploadDescription:str(o.uploadDescription,5000),hashtags:str(o.hashtags,500),thumbnailText:str(o.thumbnailText,120),thumbnailPrompt:str(o.thumbnailPrompt,1000),fps:[15,20,30].includes(+o.fps)?+o.fps:30,series:str(o.series,80),musicId:validAudio(o.musicId),musicName:str(o.musicName,120),musicVolume:Math.max(0,Math.min(1,Number.isFinite(+o.musicVolume)?+o.musicVolume:.12)),musicLoop:o.musicLoop!==false,size:Math.min(1.45,Math.max(.65,+o.size||1)),lift:Math.max(0,Math.min(.4,+o.lift||0)),dim:Math.max(0,Math.min(.65,+o.dim||0)),italic:o.italic===true,badge:o.badge===true,tint:/^#[a-f0-9]{6}$/i.test(o.tint)?o.tint:'#bdefff',title:str(o.title,70)||'새 프로젝트',brand:str(o.brand,28)||'미지각',color:/^#[a-f0-9]{6}$/i.test(o.color)?o.color:'#ffab52',voice:str(o.voice),speed:Math.min(1.5,Math.max(.6,+o.speed||1)),pitch:Math.min(1.4,Math.max(.7,+o.pitch||1)),audio:o.audio!==false,images:{},scenes:a.map((c,i)=>{
  let img=c.image||o.images?.[c.photo]
  let line=str(c.caption,300)
  const duration=Math.max(0,+c.duration||0),start=Math.min(Math.max(0,+c.start||0),Math.max(0,duration-.1))
@@ -24,7 +24,7 @@ function packed(){
  let images={},seen=new Map(),scenes=p.scenes.map(({image,...a})=>{if(image){if(!seen.has(image))seen.set(image,'p'+seen.size);a.photo=seen.get(image);images[a.photo]=image}return a})
  return JSON.stringify({...p,images,scenes})
 }
-function start(o,id){try{if(productionBusy)return toast('파일 처리 중입니다');cancelProduction();let x=clean(o);p=x;key=id||String(Date.now());tab=s=0;home.hidden=true;editor.hidden=false;dirty=!id;resetTiming();refresh();persist()}catch(e){toast(e.message)}}
+function start(o,id){try{if(productionBusy)return toast('파일 처리 중입니다');cancelProduction();let x=clean(o);p=x;key=id||String(Date.now());tab=s=0;resetPlayer();home.hidden=true;editor.hidden=false;dirty=!id;resetTiming();refresh();persist()}catch(e){toast(e.message)}}
 function persist(){
  clearTimeout(timer);if(!p||!dirty)return
  try{let str=packed();if(str.length>60000000||!phone.save(key,str))throw Error();dirty=false;$('status').textContent='저장됨 · '+p.scenes.length+'장면'}catch(e){$('status').textContent='저장 실패';toast('사진 용량이나 저장 공간을 확인하세요')}
@@ -37,8 +37,8 @@ function library(){
  }
  if(!recent.children.length)recent.innerHTML='<p class="dim">작업한 프로젝트가 여기에 자동 저장돼요.</p>'
 }
-function goHome(){if(productionBusy)return toast('파일 처리 중입니다');stopPlay();persist();if(dirty&&!confirm('저장되지 않은 변경 사항이 있어요. 나갈까요?'))return;p=null;editor.hidden=true;home.hidden=false;library()}
-function goBack(){if(productionBusy)return toast('자료 처리 중입니다');if(micItem){phone.endRecord();return}if(running)return;let d=document.querySelector('dialog[open]');if(d)d.close();else if(p)goHome();else phone.leave()}
+function goHome(){if(document.body.classList.contains('preview-full')){toggleFullscreen(false);return}if(productionBusy)return toast('파일 처리 중입니다');stopPlay();persist();if(dirty&&!confirm('저장되지 않은 변경 사항이 있어요. 나갈까요?'))return;p=null;editor.hidden=true;home.hidden=false;library()}
+function goBack(){if(document.body.classList.contains('preview-full')){toggleFullscreen(false);return}if(productionBusy)return toast('자료 처리 중입니다');if(micItem){phone.endRecord();return}if(running)return;let d=document.querySelector('dialog[open]');if(d)d.close();else if(p)goHome();else phone.leave()}
 projectFile.onchange=async()=>{try{let f=projectFile.files[0];if(!f||f.size>64000000)throw Error();let x=JSON.parse(await f.text());if(!x.scenes)throw Error();start(x)}catch{toast('JSPYT JSON 파일을 확인하세요 (최대 60MB)')}projectFile.value=''}
 function loadImg(url){return new Promise((ok,no)=>{let im=new Image();im.onload=()=>ok(im);im.onerror=()=>no(Error('사진을 열 수 없어요'));im.src=url})}
 pics.onchange=async()=>{
@@ -53,7 +53,7 @@ pics.onchange=async()=>{
  }if(pr===p)refresh()}catch(e){toast(e.message)}pics.value=''
 }
 async function draw(c,item,vert,hd,num,overlay=false){
- const q=p,src=item.type===6&&item.clip?cacheImg:item.image,im=!overlay&&src&&[1,5,6].includes(item.type)?await loadImg(src):null
+ const q=p;await ensureCaptionFont(q);const src=item.type===6&&item.clip?cacheImg:item.image,im=!overlay&&src&&[1,5,6].includes(item.type)?await loadImg(src):null
  const W=vert?1080:1920,H=vert?1920:1080,A=q.color,G='#b3b7c0',F='#faf9f6',M=vert?72:108,B=W-2*M
  c.width=hd?W:W*2/3;c.height=hd?H:H*2/3
  const g=c.getContext('2d');g.scale(c.width/W,c.height/H);g.textBaseline='middle'
@@ -62,7 +62,7 @@ async function draw(c,item,vert,hd,num,overlay=false){
   if(!txt)return
   let arr=[]
   do{
-   g.font='bold '+size+'px sans-serif';arr=['']
+   g.font=captionFont(q,size,700);arr=['']
    for(let ch of txt){if(g.measureText(arr.at(-1)+ch).width>max)arr.push('');arr[arr.length-1]+=ch}size-=2
   }while(arr.length>lines&&size>24)
   g.textAlign=align;g.fillStyle=color
@@ -114,9 +114,9 @@ async function draw(c,item,vert,hd,num,overlay=false){
 }
 async function preview(frame=false){
  if(!frame){
-  clearTimeout(clipTimer);clearTimeout(motionTimer);clipIndex++;motionStarted=Date.now();
+  clearTimeout(clipTimer);clearTimeout(motionTimer);clipIndex++;motionStarted=Date.now()-scenePlaybackOffset()*1000;
   let a=scene(),k=a.type===6&&a.clip?a.clip+'-'+a.start+'-'+a.clipLength:''
-  if(cacheKey!==k||playing||(k&&!cacheImg)){cacheImg='';cacheKey=k;clipTime=Date.now();if(k)requestThumb(a);else phone.releaseClip()}
+  if(cacheKey!==k||playing||k!=='' ){cacheImg='';cacheKey=k;clipTime=Date.now()-scenePlaybackOffset()*1000;if(k)requestThumb(a);else phone.releaseClip()}
  }
  let n=++serial,c=document.createElement('canvas')
  try{await draw(c,previewScene(scene()),tab===3,false,s);if(n!==serial)return
@@ -131,7 +131,7 @@ function range(k,name,min,max,obj='scene()'){
  return '<label>'+name+'　<span>'+v+'</span></label><input type="range" min="'+min+'" max="'+max+'" step=".05" value="'+v+'" oninput="'+obj+'.'+k+'=+this.value;this.previousSibling.firstElementChild.textContent=this.value;change()">'
 }
 function stripUI(){
- strip.innerHTML=p.scenes.map((x,i)=>'<button class="'+(i===s?'on':'')+'" onclick="stopPlay();s='+i+';refresh()">'+(i+1)+'　'+esc(x.type===6?x.caption||x.chapter||'다큐':x.title||types[x.type])+'<small>'+esc(x.chapter||'장면')+' · '+seconds(x).toFixed(1)+'초</small>'+'</button>').join('')
+ strip.innerHTML=p.scenes.map((x,i)=>'<button class="'+(i===s?'on':'')+'" onclick="selectScene('+i+')">'+(i+1)+'　'+esc(x.type===6?x.caption||x.chapter||'다큐':x.title||types[x.type])+'<small>'+esc(x.chapter||'장면')+' · '+seconds(x).toFixed(1)+'초</small>'+'</button>').join('')
  strip.scrollLeft=Math.max(0,s*116-strip.clientWidth/2+55)
 }
 function refresh(){
@@ -147,7 +147,7 @@ function refresh(){
   ui+=field('caption','화면 자막 · 기본 더빙 문장','scene()','area')+field('seconds','최소 표시 시간 (초) · 더빙이 길면 자동 연장','scene()','number')
   ui+='<div class="row"><button onclick="edit(0)">＋ 추가</button><button onclick="edit(1)">복제</button><button onclick="edit(2)" class="danger">삭제</button></div><div class="row"><button onclick="edit(3)">이전으로 이동</button><button onclick="edit(4)">다음으로 이동</button></div>'
  }else if(tab===1){
-  ui=styles()+field('brand','채널 이름','p')+field('color','강조 색상','p','color')+'<div class="row">'+['#ffab52','#ff795c','#84caff','#67dfb1','#ba98ff'].map(c=>'<button style="background:'+c+';height:35px" onclick="p.color=\''+c+'\';change();refresh()"></button>').join('')+'</div><h3>사진 구도</h3><button onclick="pics.click()">현재 장면부터 사진 넣기</button>'
+  ui=styles()+fontUI()+field('brand','채널 이름','p')+field('color','강조 색상','p','color')+'<div class="row">'+['#ffab52','#ff795c','#84caff','#67dfb1','#ba98ff'].map(c=>'<button style="background:'+c+';height:35px" onclick="p.color=\''+c+'\';change();refresh()"></button>').join('')+'</div><h3>사진 구도</h3><button onclick="pics.click()">현재 장면부터 사진 넣기</button>'
   if(x.image||x.clip)ui+=range('zoom','확대',1,3)+range('x','가로 위치',0,1)+range('y','세로 위치',0,1)+'<button onclick="scene().image=\'\';scene().clip=\'\';change();refresh()">사진 제거</button>'
    ui+=motionUI(x);
  }else if(tab===2){
@@ -167,13 +167,6 @@ function edit(n){
  change();refresh();scrollTo(0,0)
 }
 function hear(){if(scene().audioId)return phone.listenPart(scene().audioId,scene().voiceStart,scene().voiceEnd,scene().voiceGain);if(scene().take)return phone.listen(scene().take);phone.hear(scene().say||scene().caption||'안녕하세요. 더빙 음성입니다.',p.voice,p.speed,p.pitch)}
-function stopPlay(){clearTimeout(motionTimer);playing=false;clearTimeout(clipTimer);clipIndex++;clearTimeout(clock);phone.stop();playBtn.textContent='▶ 재생'}
-function togglePlay(){
- if(playing)return stopPlay()
- playing=true;playBtn.textContent='정지'
- function next(){if(s>=p.scenes.length){s--;stopPlay();return}if(tab===3&&!scene().short){s++;return next()}refresh();if(p.audio||scene().take||scene().audioId)hear();clock=setTimeout(()=>{s++;next()},1000*seconds(scene()))}
- next()
-}
 function output(selected=null,vertical=null){
  if(productionBusy)return toast('파일 처리 중입니다');stopPlay();persist();if(dirty)return toast('프로젝트 저장 실패 · 용량을 확인하세요');ratio=vertical===null?tab===3:vertical;queue=selected||p.scenes.filter(x=>!ratio||x.short)
  if(!queue.length)return toast('쇼츠에 넣을 장면을 선택하세요')

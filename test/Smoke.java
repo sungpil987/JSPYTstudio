@@ -20,9 +20,10 @@ public class Smoke extends Instrumentation {
  public void onStart(){
   Bundle b=new Bundle();
   try{
-   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.doc30","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.doc31","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
    runOnMainSync(()->page=(WebView)((ViewGroup)act.findViewById(android.R.id.content)).getChildAt(0));
-   waitFor("typeof mijigakDemo==='function' && !!window.Phone");
+   waitFor("typeof toggleFullscreen==='function' && typeof applyFont==='function' && !!window.Phone");
+   eval("start({audio:false,scenes:[{type:6,blank:true,seconds:4,caption:'첫 장면'},{type:6,blank:true,seconds:4,caption:'둘째'}]});togglePlay()");waitFor("+document.getElementById('seek').value>=1");eval("stopPlay();scrubTo(5.2)");waitFor("s===1 && Math.abs(scenePlaybackOffset()-1.2)<.15 && timeLabel.textContent.startsWith('00:05')");eval("toggleFullscreen(true)");waitFor("document.body.classList.contains('preview-full')");eval("goBack()");waitFor("!document.body.classList.contains('preview-full')");eval("goHome()");b.putString("player","PASS");
    eval("mijigakDemo()");waitFor("p.scenes.length===11 && p.brand==='미지각'");eval("tab=7;refresh()");waitFor("panel.textContent.includes('제작 현황') && chaptersFor(p.scenes).length===11");eval("tab=8;refresh();p.uploadTitle='테스트 제목'");waitFor("uploadPackage().includes('테스트 제목') && parseSrt('1\\n00:00:00,000 --> 00:00:01,000\\nA').length===1");eval("p.scenes[0].visualGroup=1;p.scenes[1].visualGroup=1;batchState={project:p,at:0,kind:'photo',files:[{name:'001.jpg'}]}");waitFor("batchMapping('group')[0].length===2");eval("cancelBatch();goHome()");
    eval("let cv=document.createElement('canvas');cv.width=64;cv.height=36;let cg=cv.getContext('2d');cg.fillStyle='#29425a';cg.fillRect(0,0,64,36);cg.fillStyle='#ffffff';cg.fillRect(12,8,20,20);start({title:'Landscape test',audio:false,fps:30,scenes:[{type:6,image:cv.toDataURL('image/png'),motion:'in',caption:'첫 장면',seconds:1},{type:6,blank:true,caption:'두 번째',seconds:1,transition:'dissolve'}]});output();begin(false)");
    waitFor("!running && desc.textContent.startsWith('Movies/')");

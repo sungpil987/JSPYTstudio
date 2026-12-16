@@ -34,7 +34,9 @@ public class Studio extends Activity {
  public void onCreate(Bundle b){
   super.onCreate(b);dir=new File(getCacheDir(),"render");dir.mkdirs();clear();
   web=new WebView(this);web.setBackgroundColor(0xff111319);
-  web.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
+  if(Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(false);
+  WindowManager.LayoutParams attrs=getWindow().getAttributes();attrs.layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;getWindow().setAttributes(attrs);
+  web.setOnApplyWindowInsetsListener((v,i)->{if(Build.VERSION.SDK_INT>=30){android.graphics.Insets safe=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(safe.left,safe.top,safe.right,safe.bottom);}else{android.view.DisplayCutout cut=i.getDisplayCutout();int l=cut==null?0:cut.getSafeInsetLeft(),t=cut==null?0:cut.getSafeInsetTop(),r=cut==null?0:cut.getSafeInsetRight(),b=cut==null?0:cut.getSafeInsetBottom();v.setPadding(Math.max(l,i.getSystemWindowInsetLeft()),Math.max(t,i.getSystemWindowInsetTop()),Math.max(r,i.getSystemWindowInsetRight()),Math.max(b,i.getSystemWindowInsetBottom()));}return WindowInsets.CONSUMED;});
   web.getSettings().setJavaScriptEnabled(true);web.getSettings().setAllowFileAccess(false);
   web.getSettings().setAllowContentAccess(false);web.getSettings().setBlockNetworkLoads(true);
   web.setWebViewClient(new WebViewClient(){public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return true;}});
@@ -48,7 +50,7 @@ public class Studio extends Activity {
     startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(multi?"image/*":"*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,multi),7);return true;
    }
   });
-  setContentView(web);web.addJavascriptInterface(new Bridge(),"Phone");web.loadUrl("file:///android_asset/index.html");
+  setContentView(web);immersive();web.requestApplyInsets();web.addJavascriptInterface(new Bridge(),"Phone");web.loadUrl("file:///android_asset/index.html");
   tts=new TextToSpeech(this,status->runOnUiThread(()->{
    if(dead||status!=TextToSpeech.SUCCESS||tts==null)return;
    tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){
@@ -141,6 +143,7 @@ public class Studio extends Activity {
   }
   @JavascriptInterface public void endRecord(){mic.finish();}
   @JavascriptInterface public void listen(String data){stop();mic.play(data);}
+  @JavascriptInterface public void listenLegacyAt(String data,float offset){stop();mic.playAt(data,offset);}
   @JavascriptInterface public void leave(){runOnUiThread(()->finish());}
   @JavascriptInterface public String list(){
    JSONArray ids=new JSONArray();for(String s:getFilesDir().list())if(s.matches("[0-9]{10,16}[.]json"))ids.put(s.split("[.]")[0]);return ids.toString();
@@ -197,7 +200,9 @@ public class Studio extends Activity {
    }catch(Exception e){done(cancel?"취소했어요":"출력 실패 · "+e.toString());}});
   }
  }
+ void immersive(){if(Build.VERSION.SDK_INT>=30){WindowInsetsController c=getWindow().getInsetsController();if(c!=null){c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);c.hide(WindowInsets.Type.systemBars());}}else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);}
+ public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus)immersive();}
  public void onBackPressed(){js("goBack()");}
- protected void onPause(){mic.finish();mic.stopPlayer();js("persist()");super.onPause();}
+ protected void onPause(){mic.finish();mic.stopPlayer();js("stopPlay();persist()");super.onPause();}
  protected void onDestroy(){dead=true;mic.finish();previews.execute(this::resetPreview);previews.shutdown();new Bridge().abort();if(tts!=null)tts.shutdown();jobs.shutdownNow();web.destroy();super.onDestroy();}
 }

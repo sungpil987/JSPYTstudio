@@ -14,15 +14,15 @@ function filmDraw(g,W,H,item,q,vert,im,overlay){
  g.fillStyle=shade;g.fillRect(0,0,W,H)
  if(q.dim){g.fillStyle='rgba(0,0,0,'+q.dim+')';g.fillRect(0,0,W,H)}
  const top=vert?166:110,x=vert?60:65
- g.save();g.shadowBlur=9;g.shadowColor='#000';g.fillStyle='#fff';g.textAlign='left';g.font='italic 50px sans-serif'
+ g.save();g.shadowBlur=9;g.shadowColor='#000';g.fillStyle='#fff';g.textAlign='left';g.font=captionFont(q,50,400,'italic')
  g.fillText(item.tag,x,top,W*.70);g.restore()
  if(q.badge){
   g.fillStyle=q.tint;g.beginPath();g.arc(W-x-58,top,58,0,Math.PI*2);g.fill()
-  g.textAlign='center';g.fillStyle='#14222b';g.font='bold 30px sans-serif';g.fillText(q.brand.slice(0,8),W-x-58,top,96)
+  g.textAlign='center';g.fillStyle='#14222b';g.font=captionFont(q,30,700);g.fillText(q.brand.slice(0,8),W-x-58,top,96)
  }
  let size=Math.round((vert?58:61)*q.size),max=W*(vert?.80:.88),lines
  do{
-  lines=[''];g.font='900 '+size+'px sans-serif'
+  lines=[''];g.font=captionFont(q,size,900)
   for(let word of item.caption.trim().split(/\s+/)){
    let i=lines.length-1,test=lines[i]?lines[i]+' '+word:word
    if(g.measureText(test).width<=max)lines[i]=test
@@ -102,7 +102,7 @@ function clipFrame(n,url){
 function requestThumb(a){
  clearTimeout(clipTimer)
  if(!a.clip||a.type!==6||running)return
- phone.thumb(a.clip,a.start,playing?(Date.now()-clipTime)/1000:0,safeVideoLength(a),++clipIndex,a.repeat)
+ phone.thumb(a.clip,a.start,scenePlaybackOffset(),safeVideoLength(a),++clipIndex,a.repeat)
 }
 function recordUI(x){
  return '<div class="card"><b>내 목소리'+(x.audioId?' · '+x.audioSeconds.toFixed(1)+'초':x.take?' · '+takeLength(x).toFixed(1)+'초':'')+'</b><p>'+esc(x.say||x.caption||'먼저 장면에서 자막을 입력하세요.')+'</p><div class="row"><button style="background:#ff7366;color:#191419" onclick="recordNow()">'+(x.take||x.audioId?'다시 녹음':'● 녹음')+'</button>'+(x.take?'<button onclick="hear()">▶ 듣기</button><button onclick="dropTake()">삭제</button>':'')+'</div><small>녹음이 있으면 이 장면은 내 목소리로 저장돼요.</small></div>'
