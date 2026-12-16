@@ -14,6 +14,7 @@ import org.json.*;
 
 public class Studio extends Activity {
  final Narrator mic=new Narrator(this);
+ final AutoMedia autoMedia=new AutoMedia(this);
  final ArrayList<JSONObject> clips=new ArrayList<>();
  final ExecutorService previews=Executors.newSingleThreadExecutor();
  volatile int latest;
@@ -109,6 +110,9 @@ public class Studio extends Activity {
  File project(String key){if(!key.matches("[0-9]{10,16}"))throw new IllegalArgumentException();return new File(getFilesDir(),key+".json");}
  File audioFile(String id){if(id==null||!id.matches("[a-f0-9-]{36}"))throw new IllegalArgumentException("음성 ID 오류");File folder=new File(getFilesDir(),"audio");folder.mkdirs();return new File(folder,id+".wav");}
  public class Bridge {
+  @JavascriptInterface public void collectMedia(String ticket,String url,String kind){autoMedia.fetch(ticket,url,kind);}
+  @JavascriptInterface public void cancelMedia(){autoMedia.cancel();}
+  @JavascriptInterface public boolean mediaHostAllowed(String url){try{AutoMedia.allowed(url);return true;}catch(Exception e){return false;}}
   @JavascriptInterface public boolean supportsRate(int w,int h,int fps){return Movie.supportsRate(w,h,fps);}
   @JavascriptInterface public void startLive(String spec,String overlay){runOnUiThread(()->{if(!dead)live.start(spec,overlay);});}
   @JavascriptInterface public void liveBounds(String spec){runOnUiThread(()->{if(!dead)live.bounds(spec);});}
@@ -174,7 +178,7 @@ public class Studio extends Activity {
   @JavascriptInterface public void stop(){mic.stopPlayer();if(tts!=null)tts.stop();}
   @JavascriptInterface public void abort(){cancel=true;stop();if(latch!=null)latch.countDown();}
   @JavascriptInterface public void begin(int w,int h,boolean audio,boolean ai,String voice,float speed,float pitch,int frameRate){
-   if(busy||bundleBusy){js("finished('다른 파일 작업 중입니다')");return;}fps=frameRate==15||frameRate==20||frameRate==60?frameRate:30;busy=true;cancel=false;ends.clear();clips.clear();width=w;height=h;sound=audio;stop();
+   if(busy||bundleBusy||autoMedia.busy()){js("finished('다른 파일 작업 중입니다')");return;}fps=frameRate==15||frameRate==20||frameRate==60?frameRate:30;busy=true;cancel=false;ends.clear();clips.clear();width=w;height=h;sound=audio;stop();
    runOnUiThread(()->web.setKeepScreenOn(true));
    jobs.execute(()->{try{clear();if(ai)configure(voice,speed,pitch);js("sendFrame(0)");}catch(Exception e){done(e.getMessage());}});
   }
@@ -211,5 +215,5 @@ public class Studio extends Activity {
  public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus)immersive();}
  public void onBackPressed(){js("goBack()");}
  protected void onPause(){if(live!=null)live.stop();mic.finish();mic.stopPlayer();js("stopPlay();persist()");super.onPause();}
- protected void onDestroy(){dead=true;if(live!=null)live.stop();mic.finish();previews.execute(this::resetPreview);previews.shutdown();new Bridge().abort();if(tts!=null)tts.shutdown();jobs.shutdownNow();web.destroy();super.onDestroy();}
+ protected void onDestroy(){dead=true;autoMedia.close();if(live!=null)live.stop();mic.finish();previews.execute(this::resetPreview);previews.shutdown();new Bridge().abort();if(tts!=null)tts.shutdown();jobs.shutdownNow();web.destroy();super.onDestroy();}
 }
