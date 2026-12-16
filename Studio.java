@@ -27,7 +27,7 @@ public class Studio extends Activity {
  }
  WebView web; volatile TextToSpeech tts;volatile boolean ready,cancel,dead,busy;
  ExecutorService jobs=Executors.newSingleThreadExecutor(); File dir;
- ValueCallback<Uri[]> chooser; String backup,bundleData;volatile boolean bundleBusy;
+ ValueCallback<Uri[]> chooser; String backup,bundleData,narrationPlan;volatile boolean bundleBusy;
  volatile String waiting="";volatile CountDownLatch latch;volatile boolean spoken;
  ArrayList<Integer> ends=new ArrayList<>();int width,height,fps=30;boolean sound;
  void js(String s){runOnUiThread(()->{if(!dead)web.evaluateJavascript(s,null);});}
@@ -62,6 +62,8 @@ public class Studio extends Activity {
  void finishVoice(String id,boolean ok){if(id.equals(waiting)&&latch!=null){spoken=ok;latch.countDown();}}
  protected void onActivityResult(int code,int result,Intent data){
   super.onActivityResult(code,result,data);
+  if(code==33){String plan=narrationPlan;narrationPlan=null;if(result!=RESULT_OK||data==null||data.getData()==null){js("narrationResult([], '선택 취소')");return;}Uri u=data.getData();bundleBusy=true;jobs.execute(()->{try{JSONArray a=VoiceBatch.split(this,u,plan);js("narrationResult("+a.toString()+",'')");}catch(Exception e){js("narrationResult([],"+JSONObject.quote("음성 분할 실패 · "+e.getMessage())+")");}finally{bundleBusy=false;}});return;}
+  if(code==34){if(result!=RESULT_OK||data==null){js("gotVideos([])");return;}ArrayList<Uri> list=new ArrayList<>();ClipData cd=data.getClipData();if(cd!=null){for(int i=0;i<Math.min(100,cd.getItemCount());i++)list.add(cd.getItemAt(i).getUri());}else if(data.getData()!=null)list.add(data.getData());previews.execute(()->{JSONArray a=new JSONArray();for(Uri u:list){try{getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION);String id=UUID.nameUUIDFromBytes(u.toString().getBytes("UTF-8")).toString();getSharedPreferences("clips",0).edit().putString(id,u.toString()).apply();try(Footage x=new Footage(this,id)){x.get(0,0,100000L,false,180,180).recycle();JSONObject o=new JSONObject();String name=u.getLastPathSegment();try(android.database.Cursor cr=getContentResolver().query(u,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){if(cr!=null&&cr.moveToFirst())name=cr.getString(0);}o.put("name",name==null?id:name);o.put("id",id);o.put("duration",x.duration/1000000.0);a.put(o);}}catch(Exception ignored){}}js("gotVideos("+a.toString()+")");});return;}
   if(code==31||code==32){String payload=bundleData;bundleData=null;if(result!=RESULT_OK||data==null||data.getData()==null)return;Uri u=data.getData();bundleBusy=true;js("toast('전체 프로젝트 처리 중 · 앱을 열어 두세요')");jobs.execute(()->{try{if(code==31){try(OutputStream out=getContentResolver().openOutputStream(u)){BundleIO.write(this,payload,out);}js("bundleResult('ZIP 백업 완료','')");}else{String id;try(InputStream in=getContentResolver().openInputStream(u)){id=BundleIO.restore(this,in);}js("bundleResult('ZIP 복원 완료',"+JSONObject.quote(id)+")");}}catch(Exception e){js("bundleResult("+JSONObject.quote("ZIP 실패 · "+e.getMessage())+",'')");}finally{bundleBusy=false;}});return;}
   if(code==10&&result==RESULT_OK&&data!=null&&data.getData()!=null){
    Uri u=data.getData();
@@ -105,6 +107,8 @@ public class Studio extends Activity {
  File project(String key){if(!key.matches("[0-9]{10,16}"))throw new IllegalArgumentException();return new File(getFilesDir(),key+".json");}
  File audioFile(String id){if(id==null||!id.matches("[a-f0-9-]{36}"))throw new IllegalArgumentException("음성 ID 오류");File folder=new File(getFilesDir(),"audio");folder.mkdirs();return new File(folder,id+".wav");}
  public class Bridge {
+  @JavascriptInterface public void pickVideos(){runOnUiThread(()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("video/*").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),34));}
+  @JavascriptInterface public void pickNarration(String plan){runOnUiThread(()->{if(busy||bundleBusy){js("narrationResult([], '다른 작업 처리 중')");return;}narrationPlan=plan;startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE),33);});}
   @JavascriptInterface public void saveBundle(String data){runOnUiThread(()->{if(busy||bundleBusy){js("toast('다른 작업 처리 중')");return;}bundleData=data;startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"JSPYT_"+System.currentTimeMillis()+".zip"),31);});}
   @JavascriptInterface public void openBundle(){runOnUiThread(()->{if(busy||bundleBusy){js("toast('다른 작업 처리 중')");return;}startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),32);});}
   @JavascriptInterface public String storeAudio(String data){try{if(data.length()>28000000)return "";byte[] bytes=Base64.decode(data,Base64.DEFAULT);if(bytes.length<44||bytes.length>20000000||bytes[0]!='R'||bytes[1]!='I'||bytes[8]!='W')return "";String id=UUID.randomUUID().toString();try(FileOutputStream out=new FileOutputStream(audioFile(id))){out.write(bytes);}return id;}catch(Exception e){return "";}}
@@ -183,7 +187,7 @@ public class Studio extends Activity {
      check();if(!spoken)throw new IOException("더빙 오류. 다른 음성을 선택하세요");
     }
     File pcm=new File(dir,"audio");
-    try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(pcm,true)))){Movie.append(wav,out,Math.min(600,Math.max(5,ticks)),current.optDouble("voiceStart",0),current.optDouble("voiceEnd",0),current.optDouble("voiceGain",1));}
+    try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(pcm,true)))){Movie.append(wav,out,Math.min(600,Math.max(current.optBoolean("continuous")?1:5,ticks)),current.optDouble("voiceStart",0),current.optDouble("voiceEnd",0),current.optDouble("voiceGain",1),current.optBoolean("continuous"));}
     ends.add((int)(pcm.length()/9600));js("sceneTiming("+i+","+(ends.get(i)*.2)+")");check();
     if(!last){js("sendFrame("+(i+1)+")");return;}
     JSONObject mix=clips.get(0);String music=mix.optString("musicId");if(!music.isEmpty()){File bg=audioFile(music);if(!bg.isFile())throw new IOException("배경음악 다시 연결");Movie.mix(pcm,bg,new File(dir,"music.pcm"),mix.optDouble("musicVolume",.12),mix.optBoolean("musicLoop",true),()->check());}

@@ -20,10 +20,10 @@ public class Smoke extends Instrumentation {
  public void onStart(){
   Bundle b=new Bundle();
   try{
-   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.doc21","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.doc30","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
    runOnMainSync(()->page=(WebView)((ViewGroup)act.findViewById(android.R.id.content)).getChildAt(0));
    waitFor("typeof mijigakDemo==='function' && !!window.Phone");
-   eval("mijigakDemo()");waitFor("p.scenes.length===11 && p.brand==='미지각'");eval("goHome()");
+   eval("mijigakDemo()");waitFor("p.scenes.length===11 && p.brand==='미지각'");eval("tab=7;refresh()");waitFor("panel.textContent.includes('제작 현황') && chaptersFor(p.scenes).length===11");eval("tab=8;refresh();p.uploadTitle='테스트 제목'");waitFor("uploadPackage().includes('테스트 제목') && parseSrt('1\\n00:00:00,000 --> 00:00:01,000\\nA').length===1");eval("goHome()");
    eval("let cv=document.createElement('canvas');cv.width=64;cv.height=36;let cg=cv.getContext('2d');cg.fillStyle='#29425a';cg.fillRect(0,0,64,36);cg.fillStyle='#ffffff';cg.fillRect(12,8,20,20);start({title:'Landscape test',audio:false,fps:30,scenes:[{type:6,image:cv.toDataURL('image/png'),motion:'in',caption:'첫 장면',seconds:1},{type:6,blank:true,caption:'두 번째',seconds:1,transition:'dissolve'}]});output();begin(false)");
    waitFor("!running && desc.textContent.startsWith('Movies/')");
    b.putString("landscape",eval("desc.textContent"));waitFor("renderTimes.length===queue.length && srtText(true).includes(' --> ')");
@@ -44,6 +44,7 @@ public class Smoke extends Instrumentation {
    eval("output();begin(false)");
    waitFor("!running && desc.textContent.startsWith('Movies/')");
    b.putString("recorded",eval("desc.textContent"));
+   String audio=(String)new org.json.JSONTokener(eval("scene().audioId")).nextValue();Class<?> vb=act.getClassLoader().loadClass("kr.jspyt.studio.VoiceBatch");java.lang.reflect.Method split=vb.getDeclaredMethod("splitFile",act.getClass(),java.io.File.class,String.class);split.setAccessible(true);org.json.JSONArray parts=(org.json.JSONArray)split.invoke(null,act,new java.io.File(app.getFilesDir(),"audio/"+audio+".wav"),"{\"weights\":[1,1]}");if(parts.length()!=2)throw new Exception("Voice split failed");b.putString("voice_split","PASS");
    Class<?> bc=act.getClassLoader().loadClass("kr.jspyt.studio.BundleIO");java.lang.reflect.Method write=bc.getDeclaredMethod("write",act.getClass(),String.class,java.io.OutputStream.class),restore=bc.getDeclaredMethod("restore",act.getClass(),java.io.InputStream.class);write.setAccessible(true);restore.setAccessible(true);String payload=(String)new org.json.JSONTokener(eval("packed()")).nextValue();java.io.ByteArrayOutputStream archive=new java.io.ByteArrayOutputStream();write.invoke(null,act,payload,archive);String imported=(String)restore.invoke(null,act,new java.io.ByteArrayInputStream(archive.toByteArray()));waitFor("JSON.parse(phone.read('"+imported+"')).scenes.length===2");b.putString("backup","PASS");b.putString("verification","PASS");finish(-1,b);
   }catch(Throwable e){b.putString("error",android.util.Log.getStackTraceString(e));finish(0,b);}
  }

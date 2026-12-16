@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id),phone=window.Phone
 let p,key,s=0,tab=0,timer,serial=0,running=false,playing=false,clock,note,queue,ratio,full=true,dirty=false
 const scene=()=>p.scenes[s],esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-const types=['제목','사진','비교 그래프','핵심 문장','목록','사진 전체','다큐 · 영상과 자막'],tabsList=['장면','스타일','더빙','쇼츠','프로젝트','자료·챕터','음악']
+const types=['제목','사진','비교 그래프','핵심 문장','목록','사진 전체','다큐 · 영상과 자막'],tabsList=['장면','스타일','더빙','쇼츠','프로젝트','자료·챕터','음악','제작·출력','업로드']
 function toast(m){$('toast').textContent=m;$('toast').hidden=false;clearTimeout(note);note=setTimeout(()=>$('toast').hidden=true,3600)}
 const split=t=>t.trim().split(/\n+|(?<=[.!?。])\s+/).flatMap(l=>l.trim().match(/.{1,65}(?:\s|$)|.{1,65}/gu)||[]).map(x=>x.trim()).filter(Boolean)
 function fromText(){
@@ -12,19 +12,19 @@ function fromText(){
 function clean(o){
  const str=(v,n=160)=>typeof v==='string'?v.slice(0,n):''
  let a=o.scenes||[{}];if(!Array.isArray(a)||!a.length||a.length>400)throw Error('장면은 1~400개까지 가능해요')
- return {fps:[15,20,30].includes(+o.fps)?+o.fps:30,series:str(o.series,80),musicId:validAudio(o.musicId),musicName:str(o.musicName,120),musicVolume:Math.max(0,Math.min(1,Number.isFinite(+o.musicVolume)?+o.musicVolume:.12)),musicLoop:o.musicLoop!==false,size:Math.min(1.45,Math.max(.65,+o.size||1)),lift:Math.max(0,Math.min(.4,+o.lift||0)),dim:Math.max(0,Math.min(.65,+o.dim||0)),italic:o.italic===true,badge:o.badge===true,tint:/^#[a-f0-9]{6}$/i.test(o.tint)?o.tint:'#bdefff',title:str(o.title,70)||'새 프로젝트',brand:str(o.brand,28)||'미지각',color:/^#[a-f0-9]{6}$/i.test(o.color)?o.color:'#ffab52',voice:str(o.voice),speed:Math.min(1.5,Math.max(.6,+o.speed||1)),pitch:Math.min(1.4,Math.max(.7,+o.pitch||1)),audio:o.audio!==false,images:{},scenes:a.map((c,i)=>{
+ return {uploadTitle:str(o.uploadTitle,100),uploadDescription:str(o.uploadDescription,5000),hashtags:str(o.hashtags,500),thumbnailText:str(o.thumbnailText,120),thumbnailPrompt:str(o.thumbnailPrompt,1000),fps:[15,20,30].includes(+o.fps)?+o.fps:30,series:str(o.series,80),musicId:validAudio(o.musicId),musicName:str(o.musicName,120),musicVolume:Math.max(0,Math.min(1,Number.isFinite(+o.musicVolume)?+o.musicVolume:.12)),musicLoop:o.musicLoop!==false,size:Math.min(1.45,Math.max(.65,+o.size||1)),lift:Math.max(0,Math.min(.4,+o.lift||0)),dim:Math.max(0,Math.min(.65,+o.dim||0)),italic:o.italic===true,badge:o.badge===true,tint:/^#[a-f0-9]{6}$/i.test(o.tint)?o.tint:'#bdefff',title:str(o.title,70)||'새 프로젝트',brand:str(o.brand,28)||'미지각',color:/^#[a-f0-9]{6}$/i.test(o.color)?o.color:'#ffab52',voice:str(o.voice),speed:Math.min(1.5,Math.max(.6,+o.speed||1)),pitch:Math.min(1.4,Math.max(.7,+o.pitch||1)),audio:o.audio!==false,images:{},scenes:a.map((c,i)=>{
  let img=c.image||o.images?.[c.photo]
  let line=str(c.caption,300)
  const duration=Math.max(0,+c.duration||0),start=Math.min(Math.max(0,+c.start||0),Math.max(0,duration-.1))
  const clipLength=Math.max(.1,Math.min(Math.max(.1,duration-start),+c.clipLength||Math.min(6,Math.max(.1,duration-start))))
- return {motion:['in','out','left','right'].includes(c.motion)?c.motion:'none',motionAmount:Math.min(.35,Math.max(.03,+c.motionAmount||.10)),transition:['fade','dissolve'].includes(c.transition)?c.transition:'cut',transitionSeconds:Math.min(2,Math.max(.2,+c.transitionSeconds||.6)),repeat:c.repeat===true,voiceStart:Math.max(0,+c.voiceStart||0),voiceEnd:Math.max(0,+c.voiceEnd||0),voiceGain:Math.max(0,Math.min(2,Number.isFinite(+c.voiceGain)?+c.voiceGain:1)),bgId:validAudio(c.bgId),bgName:str(c.bgName,120),bgVolume:Math.max(0,Math.min(1,Number.isFinite(+c.bgVolume)?+c.bgVolume:.12)),fxId:validAudio(c.fxId),fxName:str(c.fxName,120),fxVolume:Math.max(0,Math.min(1,Number.isFinite(+c.fxVolume)?+c.fxVolume:.4)),fxOffset:Math.max(0,Math.min(120,+c.fxOffset||0)),chapter:str(c.chapter,100),asset:str(c.asset,500),source:str(c.source,500),blank:c.blank===true,audioId:validAudio(c.audioId),audioName:str(c.audioName,120),audioSeconds:Math.max(0,+c.audioSeconds||0),follow:c.follow===true,clip:/^[a-f0-9-]{36}$/.test(c.clip)?c.clip:'',start,duration,clipLength,take:typeof c.take==='string'&&/^UklGR[a-zA-Z0-9+/=]+$/.test(c.take)?c.take:'',type:types[+c.type]?+c.type:6,title:str(c.title,80),accent:str(c.accent,40),tag:str(c.tag,60),details:str(c.details,500),caption:line,say:str(c.say,1600),seconds:Math.max(1,Math.min(120,+c.seconds||Math.max(3,Math.ceil(line.length/6)))),short:c.short!==false,image:typeof img==='string'&&/^data:image\/(jpeg|png|webp);base64,/.test(img)?img:'',zoom:Math.min(3,Math.max(1,+c.zoom||1)),x:Math.max(0,Math.min(1,+(c.x??.5))),y:Math.max(0,Math.min(1,+(c.y??.5)))}
+ return {motion:['in','out','left','right'].includes(c.motion)?c.motion:'none',motionAmount:Math.min(.35,Math.max(.03,+c.motionAmount||.10)),transition:['fade','dissolve'].includes(c.transition)?c.transition:'cut',transitionSeconds:Math.min(2,Math.max(.2,+c.transitionSeconds||.6)),repeat:c.repeat===true,continuous:c.continuous===true,voiceStart:Math.max(0,+c.voiceStart||0),voiceEnd:Math.max(0,+c.voiceEnd||0),voiceGain:Math.max(0,Math.min(2,Number.isFinite(+c.voiceGain)?+c.voiceGain:1)),bgId:validAudio(c.bgId),bgName:str(c.bgName,120),bgVolume:Math.max(0,Math.min(1,Number.isFinite(+c.bgVolume)?+c.bgVolume:.12)),fxId:validAudio(c.fxId),fxName:str(c.fxName,120),fxVolume:Math.max(0,Math.min(1,Number.isFinite(+c.fxVolume)?+c.fxVolume:.4)),fxOffset:Math.max(0,Math.min(120,+c.fxOffset||0)),chapter:str(c.chapter,100),asset:str(c.asset,500),source:str(c.source,500),blank:c.blank===true,audioId:validAudio(c.audioId),audioName:str(c.audioName,120),audioSeconds:Math.max(0,+c.audioSeconds||0),follow:c.follow===true,clip:/^[a-f0-9-]{36}$/.test(c.clip)?c.clip:'',start,duration,clipLength,take:typeof c.take==='string'&&/^UklGR[a-zA-Z0-9+/=]+$/.test(c.take)?c.take:'',type:types[+c.type]?+c.type:6,title:str(c.title,80),accent:str(c.accent,40),tag:str(c.tag,60),details:str(c.details,500),caption:line,say:str(c.say,1600),seconds:Math.max(c.continuous?.2:1,Math.min(120,+c.seconds||Math.max(3,Math.ceil(line.length/6)))),short:c.short!==false,image:typeof img==='string'&&/^data:image\/(jpeg|png|webp);base64,/.test(img)?img:'',zoom:Math.min(3,Math.max(1,+c.zoom||1)),x:Math.max(0,Math.min(1,+(c.x??.5))),y:Math.max(0,Math.min(1,+(c.y??.5)))}
  })}
 }
 function packed(){
  let images={},seen=new Map(),scenes=p.scenes.map(({image,...a})=>{if(image){if(!seen.has(image))seen.set(image,'p'+seen.size);a.photo=seen.get(image);images[a.photo]=image}return a})
  return JSON.stringify({...p,images,scenes})
 }
-function start(o,id){try{let x=clean(o);p=x;key=id||String(Date.now());tab=s=0;home.hidden=true;editor.hidden=false;dirty=!id;resetTiming();refresh();persist()}catch(e){toast(e.message)}}
+function start(o,id){try{if(productionBusy)return toast('파일 처리 중입니다');cancelProduction();let x=clean(o);p=x;key=id||String(Date.now());tab=s=0;home.hidden=true;editor.hidden=false;dirty=!id;resetTiming();refresh();persist()}catch(e){toast(e.message)}}
 function persist(){
  clearTimeout(timer);if(!p||!dirty)return
  try{let str=packed();if(str.length>60000000||!phone.save(key,str))throw Error();dirty=false;$('status').textContent='저장됨 · '+p.scenes.length+'장면'}catch(e){$('status').textContent='저장 실패';toast('사진 용량이나 저장 공간을 확인하세요')}
@@ -37,7 +37,7 @@ function library(){
  }
  if(!recent.children.length)recent.innerHTML='<p class="dim">작업한 프로젝트가 여기에 자동 저장돼요.</p>'
 }
-function goHome(){stopPlay();persist();if(dirty&&!confirm('저장되지 않은 변경 사항이 있어요. 나갈까요?'))return;p=null;editor.hidden=true;home.hidden=false;library()}
+function goHome(){if(productionBusy)return toast('파일 처리 중입니다');stopPlay();persist();if(dirty&&!confirm('저장되지 않은 변경 사항이 있어요. 나갈까요?'))return;p=null;editor.hidden=true;home.hidden=false;library()}
 function goBack(){if(micItem){phone.endRecord();return}if(running)return;let d=document.querySelector('dialog[open]');if(d)d.close();else if(p)goHome();else phone.leave()}
 projectFile.onchange=async()=>{try{let f=projectFile.files[0];if(!f||f.size>64000000)throw Error();let x=JSON.parse(await f.text());if(!x.scenes)throw Error();start(x)}catch{toast('JSPYT JSON 파일을 확인하세요 (최대 60MB)')}projectFile.value=''}
 function loadImg(url){return new Promise((ok,no)=>{let im=new Image();im.onload=()=>ok(im);im.onerror=()=>no(Error('사진을 열 수 없어요'));im.src=url})}
@@ -141,7 +141,7 @@ function refresh(){
  if(tab===0){
   ui='<div class="row"><select onchange="scene().type=+this.value;change();refresh()">'+types.map((v,i)=>'<option value="'+i+'" '+(x.type===i?'selected':'')+'>'+v+'</option>').join('')+'</select><button onclick="pics.click()">사진 여러 장</button></div>'
   ui+=x.type===6?filmOptions(x):field('title','제목')+field('accent','강조 문구')+field('tag','작은 제목')
-  if(x.type===6)ui+=docFields(x);
+  if(x.type===6)ui+=docFields(x)+batchButtons();
   if(x.type!==6)ui+='<button style="width:100%;color:#bdefff" onclick="pickClip()">＋ 다큐 배경 영상 넣기</button>'
   if([0,2,4].includes(x.type))ui+=field('details',x.type===2?'한 줄에 항목|숫자 · 예) 타자 A|0.300 (최대 5개)':x.type===0?'목차 · 한 줄씩 최대 3개':'한 줄씩 최대 5개','scene()','area')
   ui+=field('caption','화면 자막 · 기본 더빙 문장','scene()','area')+field('seconds','최소 표시 시간 (초) · 더빙이 길면 자동 연장','scene()','number')
@@ -151,11 +151,11 @@ function refresh(){
   if(x.image||x.clip)ui+=range('zoom','확대',1,3)+range('x','가로 위치',0,1)+range('y','세로 위치',0,1)+'<button onclick="scene().image=\'\';scene().clip=\'\';change();refresh()">사진 제거</button>'
    ui+=motionUI(x);
  }else if(tab===2){
-  ui=audioControls(x)+trimUI(x)+recordUI(x)+'<label><input type="checkbox" '+(p.audio?'checked':'')+' onchange="p.audio=this.checked;change()"> 녹음 없는 장면에 AI 더빙</label><label>휴대폰 오프라인 음성</label><select onchange="p.voice=this.value;change()"><option value="">기본 한국어</option>'+JSON.parse(phone.voices()).map(v=>'<option '+(p.voice===v?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select>'
+  ui=fullVoiceUI()+audioControls(x)+trimUI(x)+recordUI(x)+'<label><input type="checkbox" '+(p.audio?'checked':'')+' onchange="p.audio=this.checked;change()"> 녹음 없는 장면에 AI 더빙</label><label>휴대폰 오프라인 음성</label><select onchange="p.voice=this.value;change()"><option value="">기본 한국어</option>'+JSON.parse(phone.voices()).map(v=>'<option '+(p.voice===v?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select>'
   ui+=range('speed','속도',.6,1.5,'p')+range('pitch','높낮이',.7,1.4,'p')+field('say','이 장면에서만 읽을 문장 · 비우면 자막 읽기','scene()','area')+'<div class="row"><button onclick="hear()">▶ 미리 듣기</button><button onclick="phone.stop()">정지</button></div><small>어려운 숫자나 외래어는 읽을 문장에 풀어 적으세요.</small>'
  }else if(tab===3){
   ui='<h3>세로 영상에 넣을 장면</h3><div class="row"><button onclick="allShort(true)">전체 선택</button><button onclick="allShort(false)">선택 해제</button></div>'+p.scenes.map((x,i)=>'<div class="row"><input type="checkbox" style="flex:none" '+(x.short?'checked':'')+' onchange="p.scenes['+i+'].short=this.checked;change()"><button style="text-align:left" onclick="s='+i+';refresh()">'+(i+1)+'　'+esc(x.title||x.caption||types[x.type])+'</button></div>').join('')+'<button class="primary" onclick="output()">세로 MP4 내보내기</button>'
- }else if(tab===5)ui=assetsUI();else if(tab===6)ui=musicUI()+sceneSoundUI(x);else ui=projectExtras()+field('title','프로젝트 이름','p')+'<p class="dim">JSON은 대본과 사진을 담습니다. 다른 기기에서 계속 편집하려면 영상과 음성까지 포함하는 ZIP 전체 백업을 이용하세요. 앱 삭제 전에 반드시 백업하세요.</p><div class="row"><button onclick="phone.exportFile(packed())">파일로 백업</button><button onclick="persist();start({...p,title:p.title+\' 복사본\'})">복사본 만들기</button></div>'
+ }else if(tab===5)ui=assetsUI();else if(tab===6)ui=musicUI()+sceneSoundUI(x);else if(tab===7)ui=productionUI();else if(tab===8)ui=uploadUI();else ui=projectExtras()+field('title','프로젝트 이름','p')+'<p class="dim">JSON은 대본과 사진을 담습니다. 다른 기기에서 계속 편집하려면 영상과 음성까지 포함하는 ZIP 전체 백업을 이용하세요. 앱 삭제 전에 반드시 백업하세요.</p><div class="row"><button onclick="phone.exportFile(packed())">파일로 백업</button><button onclick="persist();start({...p,title:p.title+\' 복사본\'})">복사본 만들기</button></div>'
  panel.innerHTML=ui;updateTimeline();if(tab===2)drawWave()
 }
 function allShort(v){p.scenes.forEach(x=>x.short=v);change();refresh()}
@@ -174,12 +174,12 @@ function togglePlay(){
  function next(){if(s>=p.scenes.length){s--;stopPlay();return}if(tab===3&&!scene().short){s++;return next()}refresh();if(p.audio||scene().take||scene().audioId)hear();clock=setTimeout(()=>{s++;next()},1000*seconds(scene()))}
  next()
 }
-function output(){
- stopPlay();persist();ratio=tab===3;queue=p.scenes.filter(x=>!ratio||x.short)
+function output(selected=null,vertical=null){
+ if(productionBusy)return toast('파일 처리 중입니다');stopPlay();persist();if(dirty)return toast('프로젝트 저장 실패 · 용량을 확인하세요');ratio=vertical===null?tab===3:vertical;queue=selected||p.scenes.filter(x=>!ratio||x.short)
  if(!queue.length)return toast('쇼츠에 넣을 장면을 선택하세요')
  let missing=queue.find(x=>x.type===6&&!x.image&&!x.clip&&!x.blank);if(missing)return toast((p.scenes.indexOf(missing)+1)+'번 장면에 사진이나 영상을 넣어 주세요')
  if(queue.some(x=>[1,5].includes(x.type)&&!x.image))return toast('빈 사진 장면에 사진을 넣어 주세요')
- phase.textContent=ratio?'쇼츠 저장 · 9:16':'롱폼 저장 · 16:9'
+ phase.textContent=ratio?'쇼츠 저장 · 9:16':queue.length===p.scenes.length?'롱폼 저장 · 16:9':'선택 장면 저장 · 16:9'
  desc.innerHTML=queue.length+'장면 · '+('직접 녹음 '+queue.filter(x=>x.take||x.audioId).length+'개 · 나머지 '+(p.audio?'AI':'무음'))+'<p class="dim">저장 중에는 앱을 열어 두세요. 재생은 예상 시간이며 출력 시 실제 음성 길이에 맞춰져요.</p>'
  meter.hidden=true;controls.innerHTML='<button onclick="renderBox.close()">닫기</button><button onclick="begin(false)">720p</button><button class="primary" onclick="begin(true)">1080p</button>';renderBox.showModal()
 }
@@ -187,10 +187,10 @@ function begin(hd){resetTiming();renderProject=key;full=hd;running=true;meter.hi
 async function sendFrame(i){
  try{phase.textContent='장면 준비 · '+(i+1)+' / '+queue.length;meter.value=i/queue.length*35
  let x=queue[i],c=document.createElement('canvas');let video=x.type===6&&!!x.clip,photo=x.type===6&&!video&&!!x.image&&x.motion!=='none',layer=video||photo;await draw(c,x,ratio,full,i,layer)
- phone.frame(c.toDataURL(layer?'image/png':'image/jpeg',.96).split(',')[1],p.audio&&!x.audioId?(x.say||x.caption):'',Math.ceil((x.seconds||3)*5),i===queue.length-1,x.take,JSON.stringify(Object.assign(layer?{photo:photo,follow:x.follow,duration:x.duration,clipLength:x.clipLength,clip:video?x.clip:'',start:x.start,zoom:x.zoom,x:x.x,y:x.y,motion:x.motion,motionAmount:x.motionAmount,repeat:x.repeat}:{},{audioId:x.audioId||'',musicId:i===0?p.musicId:'',musicVolume:p.musicVolume,musicLoop:p.musicLoop,transition:x.transition,transitionSeconds:x.transitionSeconds,voiceStart:x.voiceStart,voiceEnd:x.voiceEnd,voiceGain:x.voiceGain,bgId:x.bgId,bgVolume:x.bgVolume,fxId:x.fxId,fxVolume:x.fxVolume,fxOffset:x.fxOffset})),photo?x.image.split(',')[1]:'')
+ phone.frame(c.toDataURL(layer?'image/png':'image/jpeg',.96).split(',')[1],p.audio&&!x.audioId?(x.say||x.caption):'',Math.max(1,Math.round((x.seconds||3)*5)),i===queue.length-1,x.take,JSON.stringify(Object.assign(layer?{photo:photo,follow:x.follow,duration:x.duration,clipLength:x.clipLength,clip:video?x.clip:'',start:x.start,zoom:x.zoom,x:x.x,y:x.y,motion:x.motion,motionAmount:x.motionAmount,repeat:x.repeat}:{},{audioId:x.audioId||'',musicId:i===0?p.musicId:'',musicVolume:p.musicVolume,musicLoop:p.musicLoop,transition:x.transition,transitionSeconds:x.transitionSeconds,voiceStart:x.voiceStart,voiceEnd:x.voiceEnd,voiceGain:x.voiceGain,continuous:x.continuous,bgId:x.bgId,bgVolume:x.bgVolume,fxId:x.fxId,fxVolume:x.fxVolume,fxOffset:x.fxOffset})),photo?x.image.split(',')[1]:'')
  }catch(e){phone.abort();finished(e.message)}
 }
 function encoding(v){phase.textContent='영상 변환 · '+v+'%';meter.value=35+.65*v}
-function finished(m){running=false;phase.textContent=m?.startsWith('Movies/')?'갤러리에 저장했어요':'내보내기 중지';desc.textContent=m;meter.hidden=true;controls.innerHTML='<button onclick="renderBox.close()">확인</button>'+(m?.startsWith('Movies/')?'<button class="primary" onclick="saveSrt(true)">실제 SRT 저장</button>':'')}
+function finished(m){running=false;phase.textContent=m?.startsWith('Movies/')?'갤러리에 저장했어요':'내보내기 중지';desc.textContent=m;meter.hidden=true;controls.innerHTML='<button onclick="renderBox.close()">확인</button>'+(m?.startsWith('Movies/')?'<button class="primary" onclick="saveSrt(true)">실제 SRT 저장</button><button onclick="saveRenderedChapters()">챕터 시간 저장</button>':'')}
 micBox.oncancel=e=>{e.preventDefault();phone.endRecord()}
 renderBox.oncancel=e=>{if(running)e.preventDefault()}

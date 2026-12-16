@@ -15,7 +15,8 @@ final class Movie {
  static int word(RandomAccessFile f)throws Exception{return Short.reverseBytes(f.readShort())&65535;}
  // Normalize each TTS utterance separately, then pad for reading time.
  static void append(File wav,DataOutputStream out,int ticks)throws Exception{append(wav,out,ticks,0,0,1);}
- static void append(File wav, DataOutputStream out,int ticks,double start,double end,double gain)throws Exception{
+ static void append(File wav,DataOutputStream out,int ticks,double start,double end,double gain)throws Exception{append(wav,out,ticks,start,end,gain,false);}
+ static void append(File wav, DataOutputStream out,int ticks,double start,double end,double gain,boolean continuous)throws Exception{
   int count=0;
   if(wav!=null)try(RandomAccessFile f=new RandomAccessFile(wav,"r")){
    if(f.readInt()!=0x52494646)throw new IOException("WAV 형식이 아닙니다");
@@ -43,7 +44,7 @@ final class Movie {
    }
    if(count==0)throw new IOException("더빙이 비어 있어요. 다른 음성을 선택하세요");
   }
-  int total=Math.max(ticks*4800,((count+6000+4799)/4800)*4800);
+  int total=Math.max(ticks*4800,((count+(continuous?0:6000)+4799)/4800)*4800);
   out.write(new byte[2*(total-count)]);
  }
  static String peaks(File file)throws Exception{org.json.JSONArray a=new org.json.JSONArray();try(RandomAccessFile f=new RandomAccessFile(file,"r")){long samples=(f.length()-44)/2;if(samples<=0)return "[]";for(int i=0;i<96;i++){long start=samples*i/96,end=samples*(i+1)/96;int peak=0;for(long k=start;k<end;k+=Math.max(1,(end-start)/256)){f.seek(44+k*2);peak=Math.max(peak,Math.abs((int)Short.reverseBytes(f.readShort())));}a.put(peak/32768.0);}}return a.toString();}

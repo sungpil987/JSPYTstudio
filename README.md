@@ -22,3 +22,10 @@ Narration waveform, trim start/end and gain; global looping music plus per-scene
 
 ### Portable ZIP projects
 Project tab → ZIP 전체 백업, home → ZIP 프로젝트 복원. Archives include JSON, embedded photos, all linked voice/BGM/SFX files, and linked video sources. Restore creates fresh IDs and a new project; existing projects are unchanged. Limits: 2GB total uncompressed, 1GB per video, 20MB per normalized audio file, 64MB JSON. Requires sufficient disk space and accessible source files. ZIP restore is only supported in 2.1 and later. JSON remains a lightweight backup option.
+
+## 3.0 production workflow
+- Production tab: readiness count, automatic motion/transition preset, whole project, chapter or selected scene range export (landscape/portrait). Chapters are separate MP4s, not automatically merged.
+- Batch photos and videos: natural file-name sort, empty scenes, sequential replacement, or leading scene number (001.jpg, 002.mp4). Preview mapping and confirm replacements. Native video picker supports up to 100 files at once. Failed video files are skipped. Photos are compressed to 1600px longest edge in batch mode.
+- Full narration: select a 16-bit PCM WAV, up to 30 min, 8–48kHz, preferably mono 16kHz. Split by script length (approximate) or matching-count SRT cue starts, quantized to 0.2s; first scene starts at 0. Continuous segments avoid automatic 0.25s padding. Each segment max 120s and 19MB. Existing narration/scene duration replaced only on successful split. Not speech recognition or automatic forced alignment. MP3/M4A still supported per scene, not whole narration.
+- Upload tab: title, description, hashtags, thumbnail copy/prompt, deduplicated source notes, estimated chapters and text export. Actual chapter times and SRT export from MP4 completion. No automatic YouTube uploads or external AI API.
+- 3.0 uses separate package doc30 so debug APKs do not overwrite 2.1. ZIP backup/restore transfers full projects. Long real-device export still needs testing; use 720p/15fps for first run.

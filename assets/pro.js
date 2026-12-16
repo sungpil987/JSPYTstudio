@@ -14,4 +14,4 @@ function sceneSoundUI(x){return '<div class="card"><b>장면별 오디오 트랙
 function bundleUI(){return '<div class="card"><b>전체 프로젝트 백업</b><p class="dim">ZIP에는 대본, 사진, 연결된 동영상, 직접 녹음, 배경음악, 효과음이 포함됩니다. 연결이 끊긴 원본은 먼저 다시 선택하세요. 최대 총 2GB.</p><button class="primary wide" onclick="backupAll()">ZIP 전체 백업</button><button class="wide" onclick="phone.openBundle()">ZIP 복원 (새 프로젝트)</button><small>복원해도 현재 프로젝트는 삭제되지 않습니다.</small></div>'}
 function backupAll(){stopPlay();persist();if(dirty)return toast('먼저 프로젝트를 저장하세요');phone.saveBundle(packed())}
 function bundleResult(msg,id){toast(msg);if(!p)library();else if(id)toast(msg+' · 홈에서 열어 주세요')}
-library();
+
