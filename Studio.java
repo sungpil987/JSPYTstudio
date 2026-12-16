@@ -69,7 +69,7 @@ public class Studio extends Activity {
     String id=UUID.nameUUIDFromBytes(u.toString().getBytes("UTF-8")).toString();
     getSharedPreferences("clips",0).edit().putString(id,u.toString()).apply();
     try(Footage f=new Footage(this,id)){
-     f.get(0,0,180,180).recycle();js("gotClip('"+id+"',"+(f.duration/1000000.0)+")");
+     f.get(0,0,Math.min(1000000L,f.duration),false,180,180).recycle();js("gotClip('"+id+"',"+(f.duration/1000000.0)+")");
     }
    }catch(Exception e){js("toast('영상 연결 실패 · 기기에 저장된 MP4를 선택하세요')");}});
   }
