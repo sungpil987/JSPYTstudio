@@ -18,7 +18,7 @@ final class Footage implements AutoCloseable {
  }
  Footage(Context c,String id)throws Exception{
   try{
-   media.setDataSource(c,Uri.parse(link(c,id)));
+   Uri u=Uri.parse(link(c,id));if("file".equals(u.getScheme()))media.setDataSource(u.getPath());else media.setDataSource(c,u);
    duration=Long.parseLong(media.extractMetadata(9))*1000L;
    if(duration<=0)throw new IOException("영상 길이 오류");
   }catch(Exception e){close();throw new IOException("배경 영상을 열 수 없어요. 원본을 다시 선택하세요");}

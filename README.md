@@ -19,3 +19,6 @@ Legacy baseball/hip-hop samples and photo generator removed. Choose 15/20/30fps,
 
 ### Audio tracks
 Narration waveform, trim start/end and gain; global looping music plus per-scene looping music and one-shot sound effect with offset and independent volume. Output mixes tracks; preview listens to individual sources, not the full mix. On imported/recorded PCM audio, waveform displays sampled peak levels. Gain above 1 is applied at export, not MediaPlayer preview.
+
+### Portable ZIP projects
+Project tab → ZIP 전체 백업, home → ZIP 프로젝트 복원. Archives include JSON, embedded photos, all linked voice/BGM/SFX files, and linked video sources. Restore creates fresh IDs and a new project; existing projects are unchanged. Limits: 2GB total uncompressed, 1GB per video, 20MB per normalized audio file, 64MB JSON. Requires sufficient disk space and accessible source files. ZIP restore is only supported in 2.1 and later. JSON remains a lightweight backup option.

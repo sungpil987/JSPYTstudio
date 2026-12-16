@@ -27,7 +27,7 @@ public class Studio extends Activity {
  }
  WebView web; volatile TextToSpeech tts;volatile boolean ready,cancel,dead,busy;
  ExecutorService jobs=Executors.newSingleThreadExecutor(); File dir;
- ValueCallback<Uri[]> chooser; String backup;
+ ValueCallback<Uri[]> chooser; String backup,bundleData;volatile boolean bundleBusy;
  volatile String waiting="";volatile CountDownLatch latch;volatile boolean spoken;
  ArrayList<Integer> ends=new ArrayList<>();int width,height,fps=30;boolean sound;
  void js(String s){runOnUiThread(()->{if(!dead)web.evaluateJavascript(s,null);});}
@@ -62,6 +62,7 @@ public class Studio extends Activity {
  void finishVoice(String id,boolean ok){if(id.equals(waiting)&&latch!=null){spoken=ok;latch.countDown();}}
  protected void onActivityResult(int code,int result,Intent data){
   super.onActivityResult(code,result,data);
+  if(code==31||code==32){String payload=bundleData;bundleData=null;if(result!=RESULT_OK||data==null||data.getData()==null)return;Uri u=data.getData();bundleBusy=true;js("toast('전체 프로젝트 처리 중 · 앱을 열어 두세요')");jobs.execute(()->{try{if(code==31){try(OutputStream out=getContentResolver().openOutputStream(u)){BundleIO.write(this,payload,out);}js("bundleResult('ZIP 백업 완료','')");}else{String id;try(InputStream in=getContentResolver().openInputStream(u)){id=BundleIO.restore(this,in);}js("bundleResult('ZIP 복원 완료',"+JSONObject.quote(id)+")");}}catch(Exception e){js("bundleResult("+JSONObject.quote("ZIP 실패 · "+e.getMessage())+",'')");}finally{bundleBusy=false;}});return;}
   if(code==10&&result==RESULT_OK&&data!=null&&data.getData()!=null){
    Uri u=data.getData();
    previews.execute(()->{try{
@@ -104,6 +105,8 @@ public class Studio extends Activity {
  File project(String key){if(!key.matches("[0-9]{10,16}"))throw new IllegalArgumentException();return new File(getFilesDir(),key+".json");}
  File audioFile(String id){if(id==null||!id.matches("[a-f0-9-]{36}"))throw new IllegalArgumentException("음성 ID 오류");File folder=new File(getFilesDir(),"audio");folder.mkdirs();return new File(folder,id+".wav");}
  public class Bridge {
+  @JavascriptInterface public void saveBundle(String data){runOnUiThread(()->{if(busy||bundleBusy){js("toast('다른 작업 처리 중')");return;}bundleData=data;startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"JSPYT_"+System.currentTimeMillis()+".zip"),31);});}
+  @JavascriptInterface public void openBundle(){runOnUiThread(()->{if(busy||bundleBusy){js("toast('다른 작업 처리 중')");return;}startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),32);});}
   @JavascriptInterface public String storeAudio(String data){try{if(data.length()>28000000)return "";byte[] bytes=Base64.decode(data,Base64.DEFAULT);if(bytes.length<44||bytes.length>20000000||bytes[0]!='R'||bytes[1]!='I'||bytes[8]!='W')return "";String id=UUID.randomUUID().toString();try(FileOutputStream out=new FileOutputStream(audioFile(id))){out.write(bytes);}return id;}catch(Exception e){return "";}}
   @JavascriptInterface public String peaks(String id){try{return Movie.peaks(audioFile(id));}catch(Exception e){return "[]";}}
   @JavascriptInterface public void listenPart(String id,float start,float end,float gain){stop();try{mic.playPart(audioFile(id),start,end,gain);}catch(Exception e){js("toast('음성 파일을 다시 연결하세요')");}}
@@ -157,7 +160,7 @@ public class Studio extends Activity {
   @JavascriptInterface public void stop(){mic.stopPlayer();if(tts!=null)tts.stop();}
   @JavascriptInterface public void abort(){cancel=true;stop();if(latch!=null)latch.countDown();}
   @JavascriptInterface public void begin(int w,int h,boolean audio,boolean ai,String voice,float speed,float pitch,int frameRate){
-   if(busy)return;fps=frameRate==15||frameRate==20?frameRate:30;busy=true;cancel=false;ends.clear();clips.clear();width=w;height=h;sound=audio;stop();
+   if(busy||bundleBusy){js("finished('다른 파일 작업 중입니다')");return;}fps=frameRate==15||frameRate==20?frameRate:30;busy=true;cancel=false;ends.clear();clips.clear();width=w;height=h;sound=audio;stop();
    runOnUiThread(()->web.setKeepScreenOn(true));
    jobs.execute(()->{try{clear();if(ai)configure(voice,speed,pitch);js("sendFrame(0)");}catch(Exception e){done(e.getMessage());}});
   }

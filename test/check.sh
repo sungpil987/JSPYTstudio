@@ -17,7 +17,7 @@ grep verification=PASS build/result.txt
 adb shell ls -l /sdcard/Movies/JSPYT/
 adb pull /sdcard/Movies/JSPYT/ build/videos
 for f in $(find build/videos -name '*.mp4'); do
- ffprobe -v error -show_entries stream=codec_name,width,height,duration "$f"
+ ffprobe -v error -show_entries stream=codec_name,width,height,duration,avg_frame_rate "$f"
  ffmpeg -v error -xerror -i "$f" -f null -
 done
 find build/videos -name '*.mp4' -exec ffprobe -v error -show_entries stream=codec_name {} \; | grep codec_name=aac

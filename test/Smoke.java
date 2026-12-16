@@ -24,7 +24,7 @@ public class Smoke extends Instrumentation {
    runOnMainSync(()->page=(WebView)((ViewGroup)act.findViewById(android.R.id.content)).getChildAt(0));
    waitFor("typeof mijigakDemo==='function' && !!window.Phone");
    eval("mijigakDemo()");waitFor("p.scenes.length===11 && p.brand==='미지각'");eval("goHome()");
-   eval("start({title:'Landscape test',audio:false,fps:30,scenes:[{type:6,blank:true,caption:'첫 장면',seconds:1},{type:6,blank:true,caption:'두 번째',seconds:1,transition:'dissolve'}]});output();begin(false)");
+   eval("let cv=document.createElement('canvas');cv.width=64;cv.height=36;let cg=cv.getContext('2d');cg.fillStyle='#29425a';cg.fillRect(0,0,64,36);cg.fillStyle='#ffffff';cg.fillRect(12,8,20,20);start({title:'Landscape test',audio:false,fps:30,scenes:[{type:6,image:cv.toDataURL('image/png'),motion:'in',caption:'첫 장면',seconds:1},{type:6,blank:true,caption:'두 번째',seconds:1,transition:'dissolve'}]});output();begin(false)");
    waitFor("!running && desc.textContent.startsWith('Movies/')");
    b.putString("landscape",eval("desc.textContent"));waitFor("renderTimes.length===queue.length && srtText(true).includes(' --> ')");
    eval("renderBox.close();goHome();start({title:'Vertical test',audio:false,fps:15,scenes:[{type:6,blank:true,caption:'세로 영상',seconds:1,short:true,transition:'fade'}]});tab=3;refresh();output();begin(true)");
@@ -43,7 +43,8 @@ public class Smoke extends Instrumentation {
    waitFor("p.scenes[1].follow");waitFor("cacheImg.length>1000");
    eval("output();begin(false)");
    waitFor("!running && desc.textContent.startsWith('Movies/')");
-   b.putString("recorded",eval("desc.textContent"));b.putString("verification","PASS");finish(-1,b);
+   b.putString("recorded",eval("desc.textContent"));
+   Class<?> bc=act.getClassLoader().loadClass("kr.jspyt.studio.BundleIO");java.lang.reflect.Method write=bc.getDeclaredMethod("write",act.getClass(),String.class,java.io.OutputStream.class),restore=bc.getDeclaredMethod("restore",act.getClass(),java.io.InputStream.class);write.setAccessible(true);restore.setAccessible(true);String payload=(String)new org.json.JSONTokener(eval("packed()")).nextValue();java.io.ByteArrayOutputStream archive=new java.io.ByteArrayOutputStream();write.invoke(null,act,payload,archive);String imported=(String)restore.invoke(null,act,new java.io.ByteArrayInputStream(archive.toByteArray()));waitFor("JSON.parse(phone.read('"+imported+"')).scenes.length===2");b.putString("backup","PASS");b.putString("verification","PASS");finish(-1,b);
   }catch(Throwable e){b.putString("error",android.util.Log.getStackTraceString(e));finish(0,b);}
  }
 }
