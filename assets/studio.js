@@ -3,7 +3,26 @@ let p,key,s=0,tab=0,timer,serial=0,running=false,playing=false,clock,note,queue,
 const scene=()=>p.scenes[s],esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const types=['제목','사진','비교 그래프','핵심 문장','목록','사진 전체','다큐 · 영상과 자막'],tabsList=['장면','스타일','더빙','쇼츠','프로젝트','자료·챕터','음악','제작·출력','업로드']
 function toast(m){$('toast').textContent=m;$('toast').hidden=false;clearTimeout(note);note=setTimeout(()=>$('toast').hidden=true,3600)}
-const split=t=>t.trim().split(/\n+|(?<=[.!?。])\s+/).flatMap(l=>l.trim().match(/.{1,65}(?:\s|$)|.{1,65}/gu)||[]).map(x=>x.trim()).filter(Boolean)
+// Keep punctuation with its sentence, including Korean text without spaces.
+function split(t){
+ let text=String(t||'').replace(/\r\n?/g,'\n').trim(),out=[],start=0;
+ let endings=/[.!?。！？]+["'”’」』)\]]*|\n+/gu,m;
+ while((m=endings.exec(text))){
+  let at=m.index,mark=m[0],next=text.slice(endings.lastIndex),before=text.slice(start,at);
+  if(mark==='.'){
+   let prev=text[at-1]||'',after=text[at+1]||'';
+   if(/\d/.test(prev)&&/\d/.test(after))continue;
+   if(/[A-Za-z]/.test(prev)&&/[a-z0-9]/.test(after))continue;
+   if(/(?:\b(?:Mr|Mrs|Ms|Dr|Prof|St|vs|etc)|\b[A-Z])$/i.test(before)&&/^\s+[A-Za-z]/.test(next))continue;
+  }
+  let end=endings.lastIndex,part=text.slice(start,end).trim();
+  if(mark[0]==='\n')part=before.trim();
+  if(part)out.push(part);
+  start=end;
+ }
+ let rest=text.slice(start).trim();if(rest)out.push(rest);
+ return out;
+}
 function fromText(){
  let a=split(scriptText.value);if(!a.length)return toast('대본을 입력하세요')
  let title=newTitle.value.trim()||a[0].slice(0,22)
@@ -12,7 +31,7 @@ function fromText(){
 function clean(o){
  const str=(v,n=160)=>typeof v==='string'?v.slice(0,n):''
  let a=o.scenes||[{}];if(!Array.isArray(a)||!a.length||a.length>400)throw Error('장면은 1~400개까지 가능해요')
- return {neuralVoice:/^[MF][1-5]$/.test(o.neuralVoice)?o.neuralVoice:'M2',neuralSpeed:Math.max(.7,Math.min(1.3,+o.neuralSpeed||.95)),neuralQuality:[4,8,12].includes(+o.neuralQuality)?+o.neuralQuality:8,neuralGap:Math.max(0,Math.min(1,Number.isFinite(+o.neuralGap)?+o.neuralGap:.2)),neuralMode:o.neuralMode===true,remoteAssets:cleanRemoteAssets(o.remoteAssets),searchFallback:o.searchFallback!==false,searchHints:cleanSearchHints(o.searchHints),fontData:validFontData(o.fontData),fontName:str(o.fontName,160),fontWeight:[400,500,600,700,900].includes(+o.fontWeight)?+o.fontWeight:400,uploadTitle:str(o.uploadTitle,100),uploadDescription:str(o.uploadDescription,5000),hashtags:str(o.hashtags,500),thumbnailText:str(o.thumbnailText,120),thumbnailPrompt:str(o.thumbnailPrompt,1000),fps:[15,20,30,60].includes(+o.fps)?+o.fps:30,livePreview:o.livePreview!==false,previewQuality:['low','balanced','high'].includes(o.previewQuality)?o.previewQuality:'balanced',series:str(o.series,80),musicId:validAudio(o.musicId),musicName:str(o.musicName,120),musicVolume:Math.max(0,Math.min(1,Number.isFinite(+o.musicVolume)?+o.musicVolume:.12)),musicLoop:o.musicLoop!==false,size:Math.min(1.45,Math.max(.65,+o.size||1)),lift:Math.max(0,Math.min(.4,+o.lift||0)),dim:Math.max(0,Math.min(.65,+o.dim||0)),italic:o.italic===true,badge:o.badge===true,tint:/^#[a-f0-9]{6}$/i.test(o.tint)?o.tint:'#bdefff',title:str(o.title,70)||'새 프로젝트',brand:str(o.brand,28)||'미지각',color:/^#[a-f0-9]{6}$/i.test(o.color)?o.color:'#ffab52',voice:str(o.voice),speed:Math.min(1.5,Math.max(.6,+o.speed||1)),pitch:Math.min(1.4,Math.max(.7,+o.pitch||1)),audio:o.audio!==false,images:{},scenes:a.map((c,i)=>{
+ return {autoDuration:o.autoDuration!==false,neuralVoice:/^[MF][1-5]$/.test(o.neuralVoice)?o.neuralVoice:'M2',neuralSpeed:Math.max(.7,Math.min(1.3,+o.neuralSpeed||.95)),neuralQuality:[4,8,12].includes(+o.neuralQuality)?+o.neuralQuality:8,neuralGap:Math.max(0,Math.min(1,Number.isFinite(+o.neuralGap)?+o.neuralGap:.2)),neuralMode:o.neuralMode===true,remoteAssets:cleanRemoteAssets(o.remoteAssets),searchFallback:o.searchFallback!==false,searchHints:cleanSearchHints(o.searchHints),fontData:validFontData(o.fontData),fontName:str(o.fontName,160),fontWeight:[400,500,600,700,900].includes(+o.fontWeight)?+o.fontWeight:400,uploadTitle:str(o.uploadTitle,100),uploadDescription:str(o.uploadDescription,5000),hashtags:str(o.hashtags,500),thumbnailText:str(o.thumbnailText,120),thumbnailPrompt:str(o.thumbnailPrompt,1000),fps:[15,20,30,60].includes(+o.fps)?+o.fps:30,livePreview:o.livePreview!==false,previewQuality:['low','balanced','high'].includes(o.previewQuality)?o.previewQuality:'balanced',series:str(o.series,80),musicId:validAudio(o.musicId),musicName:str(o.musicName,120),musicVolume:Math.max(0,Math.min(1,Number.isFinite(+o.musicVolume)?+o.musicVolume:.12)),musicLoop:o.musicLoop!==false,size:Math.min(1.45,Math.max(.65,+o.size||1)),lift:Math.max(0,Math.min(.4,+o.lift||0)),dim:Math.max(0,Math.min(.65,+o.dim||0)),italic:o.italic===true,badge:o.badge===true,tint:/^#[a-f0-9]{6}$/i.test(o.tint)?o.tint:'#bdefff',title:str(o.title,70)||'새 프로젝트',brand:str(o.brand,28)||'미지각',color:/^#[a-f0-9]{6}$/i.test(o.color)?o.color:'#ffab52',voice:str(o.voice),speed:Math.min(1.5,Math.max(.6,+o.speed||1)),pitch:Math.min(1.4,Math.max(.7,+o.pitch||1)),audio:o.audio!==false,images:{},scenes:a.map((c,i)=>{
  let img=c.image||o.images?.[c.photo]
  let line=str(c.caption,300)
  const duration=Math.max(0,+c.duration||0),start=Math.min(Math.max(0,+c.start||0),Math.max(0,duration-.1))
@@ -153,11 +172,11 @@ function refresh(){
   if(x.image||x.clip)ui+=range('zoom','확대',1,3)+range('x','가로 위치',0,1)+range('y','세로 위치',0,1)+backgroundRemovalUI(x)
    ui+=motionUI(x);
  }else if(tab===2){
-  ui=neuralUI()+fullVoiceUI()+audioControls(x)+trimUI(x)+recordUI(x)+'<label><input type="checkbox" '+(p.audio?'checked':'')+' onchange="p.audio=this.checked;change()"> 녹음 없는 장면에 AI 더빙</label><label>휴대폰 오프라인 음성</label><select onchange="p.voice=this.value;change()"><option value="">기본 한국어</option>'+JSON.parse(phone.voices()).map(v=>'<option '+(p.voice===v?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select>'
+  ui=sentenceTimingUI()+neuralUI()+fullVoiceUI()+audioControls(x)+trimUI(x)+recordUI(x)+'<label><input type="checkbox" '+(p.audio?'checked':'')+' onchange="p.audio=this.checked;change()"> 녹음 없는 장면에 AI 더빙</label><label>휴대폰 오프라인 음성</label><select onchange="p.voice=this.value;change()"><option value="">기본 한국어</option>'+JSON.parse(phone.voices()).map(v=>'<option '+(p.voice===v?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select>'
   ui+=range('speed','속도',.6,1.5,'p')+range('pitch','높낮이',.7,1.4,'p')+field('say','이 장면에서만 읽을 문장 · 비우면 자막 읽기','scene()','area')+'<div class="row"><button onclick="hear()">▶ 미리 듣기</button><button onclick="phone.stop()">정지</button></div><small>어려운 숫자나 외래어는 읽을 문장에 풀어 적으세요.</small>'
  }else if(tab===3){
   ui='<h3>세로 영상에 넣을 장면</h3><div class="row"><button onclick="allShort(true)">전체 선택</button><button onclick="allShort(false)">선택 해제</button></div>'+p.scenes.map((x,i)=>'<div class="row"><input type="checkbox" style="flex:none" '+(x.short?'checked':'')+' onchange="p.scenes['+i+'].short=this.checked;change()"><button style="text-align:left" onclick="s='+i+';refresh()">'+(i+1)+'　'+esc(x.title||x.caption||types[x.type])+'</button></div>').join('')+'<button class="primary" onclick="output()">세로 MP4 내보내기</button>'
- }else if(tab===5)ui=assetsUI();else if(tab===6)ui=musicUI()+sceneSoundUI(x);else if(tab===7)ui=autoProductionUI()+productionUI();else if(tab===8)ui=uploadUI();else ui=projectExtras()+field('title','프로젝트 이름','p')+'<p class="dim">JSON은 대본과 사진을 담습니다. 다른 기기에서 계속 편집하려면 영상과 음성까지 포함하는 ZIP 전체 백업을 이용하세요. 앱 삭제 전에 반드시 백업하세요.</p><div class="row"><button onclick="phone.exportFile(packed())">파일로 백업</button><button onclick="persist();start({...p,title:p.title+\' 복사본\'})">복사본 만들기</button></div>'
+ }else if(tab===5)ui=assetsUI();else if(tab===6)ui=musicUI()+sceneSoundUI(x);else if(tab===7)ui=sentenceTimingUI()+autoProductionUI()+productionUI();else if(tab===8)ui=uploadUI();else ui=projectExtras()+field('title','프로젝트 이름','p')+'<p class="dim">JSON은 대본과 사진을 담습니다. 다른 기기에서 계속 편집하려면 영상과 음성까지 포함하는 ZIP 전체 백업을 이용하세요. 앱 삭제 전에 반드시 백업하세요.</p><div class="row"><button onclick="phone.exportFile(packed())">파일로 백업</button><button onclick="persist();start({...p,title:p.title+\' 복사본\'})">복사본 만들기</button></div>'
  panel.innerHTML=ui;$('previewQuality').value=p.previewQuality;updatePreviewMode();updateTimeline();if(tab===2)drawWave()
 }
 function allShort(v){p.scenes.forEach(x=>x.short=v);change();refresh()}
@@ -183,7 +202,7 @@ function begin(hd){if(p.fps===60&&!phone.supportsRate(hd?(ratio?1080:1920):(rati
 async function sendFrame(i){
  try{phase.textContent='장면 준비 · '+(i+1)+' / '+queue.length;meter.value=i/queue.length*35
  let x=queue[i],c=document.createElement('canvas');let video=x.type===6&&!!x.clip,photo=x.type===6&&!video&&!!x.image&&x.motion!=='none',layer=video||photo;await draw(c,x,ratio,full,i,layer)
- phone.frame(c.toDataURL(layer?'image/png':'image/jpeg',.96).split(',')[1],p.audio&&!x.audioId?(x.say||x.caption):'',Math.max(1,Math.round((x.seconds||3)*5)),i===queue.length-1,x.take,JSON.stringify(Object.assign(layer?{photo:photo,follow:x.follow,duration:x.duration,clipLength:x.clipLength,clip:video?x.clip:'',start:x.start,zoom:x.zoom,x:x.x,y:x.y,motion:x.motion,motionAmount:x.motionAmount,repeat:x.repeat}:{},{audioId:x.audioId||'',musicId:i===0?p.musicId:'',musicVolume:p.musicVolume,musicLoop:p.musicLoop,transition:x.transition,transitionSeconds:x.transitionSeconds,voiceStart:x.voiceStart,voiceEnd:x.voiceEnd,voiceGain:x.voiceGain,continuous:x.continuous,bgId:x.bgId,bgVolume:x.bgVolume,fxId:x.fxId,fxVolume:x.fxVolume,fxOffset:x.fxOffset})),photo?x.image.split(',')[1]:'')
+ phone.frame(c.toDataURL(layer?'image/png':'image/jpeg',.96).split(',')[1],p.audio&&!x.audioId?(x.say||x.caption):'',Math.max(1,Math.round((x.seconds||3)*5)),i===queue.length-1,x.take,JSON.stringify(Object.assign(layer?{photo:photo,follow:x.follow&&i>0&&p.scenes.indexOf(queue[i-1])===p.scenes.indexOf(x)-1,duration:x.duration,clipLength:x.clipLength,clip:video?x.clip:'',start:video?previewClipStart(x):x.start,sourceOffset:video?previewClipOffset(x):0,zoom:x.zoom,x:x.x,y:x.y,motion:x.motion,motionAmount:x.motionAmount,repeat:x.repeat}:{},{audioId:x.audioId||'',musicId:i===0?p.musicId:'',musicVolume:p.musicVolume,musicLoop:p.musicLoop,transition:x.transition,transitionSeconds:x.transitionSeconds,voiceStart:x.voiceStart,voiceEnd:x.voiceEnd,voiceGain:x.voiceGain,continuous:x.continuous,autoDuration:p.autoDuration,bgId:x.bgId,bgVolume:x.bgVolume,fxId:x.fxId,fxVolume:x.fxVolume,fxOffset:x.fxOffset})),photo?x.image.split(',')[1]:'')
  }catch(e){phone.abort();finished(e.message)}
 }
 function encoding(v){phase.textContent='영상 변환 · '+v+'%';meter.value=35+.65*v}

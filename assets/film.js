@@ -106,13 +106,13 @@ function clipFrame(n,url){
 function requestThumb(a){
  clearTimeout(clipTimer)
  if(!a.clip||a.type!==6||running)return
- phone.thumb(a.clip,previewClipStart(a),scenePlaybackOffset(),safeVideoLength(a),++clipIndex,a.repeat,previewEdge())
+ phone.thumb(a.clip,previewClipStart(a),previewClipOffset(a)+scenePlaybackOffset(),safeVideoLength(a),++clipIndex,a.repeat,previewEdge())
 }
 function recordUI(x){
  return '<div class="card"><b>내 목소리'+(x.audioId?' · '+x.audioSeconds.toFixed(1)+'초':x.take?' · '+takeLength(x).toFixed(1)+'초':'')+'</b><p>'+esc(x.say||x.caption||'먼저 장면에서 자막을 입력하세요.')+'</p><div class="row"><button style="background:#ff7366;color:#191419" onclick="recordNow()">'+(x.take||x.audioId?'다시 녹음':'● 녹음')+'</button>'+(x.take?'<button onclick="hear()">▶ 듣기</button><button onclick="dropTake()">삭제</button>':'')+'</div><small>녹음이 있으면 이 장면은 내 목소리로 저장돼요.</small></div>'
 }
 function takeLength(a){return Math.max(0,(a.take.length*.75-44)/32000)}
-function seconds(a){if(a.continuous&&a.audioId)return Math.max(.2,a.seconds,voiceDuration(a));return Math.max(1,a.seconds,a.audioId?voiceDuration(a)+.25:a.take?takeLength(a)+.25:p.audio?(a.say||a.caption).length/5/p.speed:0)}
+function seconds(a){if(p&&p.autoDuration!==false){let d=a.audioId&&a.audioSeconds>0?voiceDuration(a):a.take?takeLength(a):0;if(d>0)return Math.max(.02,Math.ceil(d*p.fps-1e-7)/p.fps);if(p.audio&&(a.say||a.caption).trim())return Math.max(.1,(a.say||a.caption).length/5/p.speed)}if(a.continuous&&a.audioId)return Math.max(.2,a.seconds,voiceDuration(a));return Math.max(1,a.seconds,a.audioId?voiceDuration(a)+.25:a.take?takeLength(a)+.25:p.audio?(a.say||a.caption).length/5/p.speed:0)}
 function dropTake(){if(confirm('이 장면의 녹음을 지울까요?')){scene().take='';change();refresh()}}
 function recordNow(){
  stopPlay();micItem=scene();micScript.textContent=micItem.say||micItem.caption;micStatus.textContent='마이크 준비 중';endMic.disabled=true;micBox.showModal();phone.record()

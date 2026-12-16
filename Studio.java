@@ -135,6 +135,7 @@ public class Studio extends Activity {
   @JavascriptInterface public void saveBundle(String data){runOnUiThread(()->{if(busy||bundleBusy){js("toast('다른 작업 처리 중')");return;}bundleData=data;startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"JSPYT_"+System.currentTimeMillis()+".zip"),31);});}
   @JavascriptInterface public void openBundle(){runOnUiThread(()->{if(busy||bundleBusy){js("toast('다른 작업 처리 중')");return;}startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),32);});}
   @JavascriptInterface public String storeAudio(String data){try{if(data.length()>28000000)return "";byte[] bytes=Base64.decode(data,Base64.DEFAULT);if(bytes.length<44||bytes.length>20000000||bytes[0]!='R'||bytes[1]!='I'||bytes[8]!='W')return "";String id=UUID.randomUUID().toString();try(FileOutputStream out=new FileOutputStream(audioFile(id))){out.write(bytes);}return id;}catch(Exception e){return "";}}
+  @JavascriptInterface public String sentenceCuts(String id,double from,double until,String weights){try{return SentenceCuts.find(audioFile(id),from,until,weights).toString();}catch(Exception e){try{return new JSONObject().put("error",String.valueOf(e.getMessage())).toString();}catch(Exception ignored){return "{}";}}}
   @JavascriptInterface public String peaks(String id){try{return Movie.peaks(audioFile(id));}catch(Exception e){return "[]";}}
   @JavascriptInterface public void listenPart(String id,float start,float end,float gain){stop();try{mic.playPart(audioFile(id),start,end,gain);}catch(Exception e){js("toast('음성 파일을 다시 연결하세요')");}}
   @JavascriptInterface public void listenFile(String id){stop();try{mic.playFile(audioFile(id));}catch(Exception e){js("toast('음성 파일을 다시 연결하세요')");}}
@@ -197,8 +198,9 @@ public class Studio extends Activity {
    jobs.execute(()->{try{
     check();int i=ends.size();JSONObject current=new JSONObject(spec);
     if(i>0&&current.optBoolean("follow")&&current.optString("clip").equals(clips.get(i-1).optString("clip"))){
-     double seconds=(ends.get(i-1)-(i==1?0:ends.get(i-2)))*.2;
-     current.put("start",Math.min(Math.max(0,(clips.get(i-1).optDouble("start",0)+seconds)),Math.max(0,current.optDouble("duration",1)-current.optDouble("clipLength",1))));
+     JSONObject prev=clips.get(i-1);
+     current.put("start",prev.optDouble("start",0));
+     current.put("sourceOffset",prev.optDouble("sourceOffset",0)+(ends.get(i-1)-(i==1?0:ends.get(i-2)))/(double)fps);
     }
     clips.add(current);
     try(OutputStream o=new FileOutputStream(new File(dir,i+".jpg"))){o.write(Base64.decode(jpg,Base64.DEFAULT));}if(current.optBoolean("photo")){try(OutputStream o=new FileOutputStream(new File(dir,i+".photo"))){o.write(Base64.decode(photo,Base64.DEFAULT));}}
@@ -211,11 +213,11 @@ public class Studio extends Activity {
      check();if(!spoken)throw new IOException("더빙 오류. 다른 음성을 선택하세요");
     }
     File pcm=new File(dir,"audio");
-    try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(pcm,true)))){Movie.append(wav,out,Math.min(600,Math.max(current.optBoolean("continuous")?1:5,ticks)),current.optDouble("voiceStart",0),current.optDouble("voiceEnd",0),current.optDouble("voiceGain",1),current.optBoolean("continuous"));}
-    ends.add((int)(pcm.length()/9600));js("sceneTiming("+i+","+(ends.get(i)*.2)+")");check();
+    try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(pcm,true)))){Movie.appendAligned(wav,out,Math.min(600,Math.max(current.optBoolean("continuous")?1:5,ticks)),current.optDouble("voiceStart",0),current.optDouble("voiceEnd",0),current.optDouble("voiceGain",1),current.optBoolean("continuous"),fps,current.optBoolean("autoDuration",true));}
+    ends.add((int)(pcm.length()/(2*(Movie.RATE/fps))));js("sceneTiming("+i+","+(ends.get(i)/(double)fps)+")");check();
     if(!last){js("sendFrame("+(i+1)+")");return;}
     JSONObject mix=clips.get(0);String music=mix.optString("musicId");if(!music.isEmpty()){File bg=audioFile(music);if(!bg.isFile())throw new IOException("배경음악 다시 연결");Movie.mix(pcm,bg,new File(dir,"music.pcm"),mix.optDouble("musicVolume",.12),mix.optBoolean("musicLoop",true),()->check());}
-    for(int k=0;k<clips.size();k++){JSONObject sp=clips.get(k);long from=k==0?0:ends.get(k-1)*9600L,to=ends.get(k)*9600L;for(String track:new String[]{"bg","fx"}){String id=sp.optString(track+"Id");if(!id.isEmpty()){File a=audioFile(id);if(!a.isFile())throw new IOException("장면 "+(k+1)+" 오디오 다시 연결");long offset=track.equals("fx")?(long)(Math.max(0,sp.optDouble("fxOffset",0))*24000)*2:0;if(from+offset<to)Movie.mixRange(pcm,a,new File(dir,"music.pcm"),sp.optDouble(track+"Volume",.12),track.equals("bg"),from+offset,to,()->check());}}}
+    for(int k=0;k<clips.size();k++){JSONObject sp=clips.get(k);long frameBytes=2L*(Movie.RATE/fps),from=k==0?0:ends.get(k-1)*frameBytes,to=ends.get(k)*frameBytes;for(String track:new String[]{"bg","fx"}){String id=sp.optString(track+"Id");if(!id.isEmpty()){File a=audioFile(id);if(!a.isFile())throw new IOException("장면 "+(k+1)+" 오디오 다시 연결");long offset=track.equals("fx")?(long)(Math.max(0,sp.optDouble("fxOffset",0))*24000)*2:0;if(from+offset<to)Movie.mixRange(pcm,a,new File(dir,"music.pcm"),sp.optDouble(track+"Volume",.12),track.equals("bg"),from+offset,to,()->check());}}}
     int[] lastPct={-1};Movie.render(Studio.this,clips,dir,width,height,ends,sound,fps,p->{check();if(lastPct[0]!=p){lastPct[0]=p;js("encoding("+p+")");}});
     check();done(Movie.publish(Studio.this,dir));
    }catch(Exception e){done(cancel?"취소했어요":"출력 실패 · "+e.toString());}});

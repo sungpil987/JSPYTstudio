@@ -4,7 +4,7 @@ function resetTiming(){renderTimes=[];renderProject=''}
 function sceneTiming(i,end){renderTimes[i]=end}
 function fmt(t){t=Math.max(0,Math.floor(t||0));return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')}
 function srtTime(t){let n=Math.max(0,Math.round(t*1000));return [Math.floor(n/3600000),Math.floor(n/60000)%60,Math.floor(n/1000)%60].map(x=>String(x).padStart(2,'0')).join(':')+','+String(n%1000).padStart(3,'0')}
-function parseDoc(text){let chapter='',out=[];for(let raw of text.split(/\r?\n/)){let l=raw.trim();if(!l)continue;if(/^#{1,6}\s|^CHAPTER\b|^챕터\s*\d/i.test(l)){chapter=l.replace(/^#+\s*/,'');continue}for(let line of split(l))out.push({type:6,chapter,tag:chapter,caption:line,say:line,seconds:Math.max(3,Math.ceil(line.length/5)),short:false})}if(!out.length||out.length>400)throw Error('대본을 1~400장면으로 가져오세요');return out}
+function parseDoc(text){let chapter='',out=[];for(let raw of text.split(/\r?\n/)){let l=raw.trim();if(!l)continue;if(/^#{1,6}\s|^CHAPTER\b|^챕터\s*\d/i.test(l)){chapter=l.replace(/^#+\s*/,'');continue}for(let line of split(l)){if(line.length>300)throw Error('300자 넘는 문장은 나눠 주세요');out.push({type:6,chapter,tag:chapter,caption:line,say:line,seconds:Math.max(3,Math.ceil(line.length/5)),short:false})}}if(!out.length||out.length>400)throw Error('대본을 1~400장면으로 가져오세요');return out}
 fromText=function(){try{let a=parseDoc(scriptText.value);start({title:newTitle.value.trim()||a[0].caption.slice(0,24),brand:newBrand.value.trim()||'미지각',tint:'#ffffff',color:'#76c5db',italic:false,badge:false,scenes:a});scriptBox.close()}catch(e){toast(e.message)}};
 function mijigakDemo(){let entries=[
 ['00 · 프롤로그','평범한 어느 날 아침. 모든 인간이 한순간에 사라졌습니다.','출근길 → 텅 빈 횡단보도','busy city morning traffic'],

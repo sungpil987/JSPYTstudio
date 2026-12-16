@@ -17,6 +17,9 @@ final class Movie {
  static void append(File wav,DataOutputStream out,int ticks)throws Exception{append(wav,out,ticks,0,0,1);}
  static void append(File wav,DataOutputStream out,int ticks,double start,double end,double gain)throws Exception{append(wav,out,ticks,start,end,gain,false);}
  static void append(File wav, DataOutputStream out,int ticks,double start,double end,double gain,boolean continuous)throws Exception{
+  appendAligned(wav,out,ticks,start,end,gain,continuous,5,false);
+ }
+ static void appendAligned(File wav,DataOutputStream out,int ticks,double start,double end,double gain,boolean continuous,int fps,boolean autoDuration)throws Exception{
   int count=0;
   if(wav!=null)try(RandomAccessFile f=new RandomAccessFile(wav,"r")){
    if(f.readInt()!=0x52494646)throw new IOException("WAV 형식이 아닙니다");
@@ -32,7 +35,7 @@ final class Movie {
      ShortBuffer b=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer();
      int samples=b.limit()/ch;
      if(samples==0)break;
-     int first=(int)Math.max(0,Math.min(samples-1,start*sr)),last=end>0?(int)Math.max(first+1,Math.min(samples,end*sr)):samples;count=Math.max(1,(int)((long)(last-first)*RATE/sr));gain=Math.max(0,Math.min(2,gain));
+     int first=(int)Math.max(0,Math.min(samples-1,Math.round(start*sr))),last=end>0?(int)Math.max(first+1,Math.min(samples,Math.round(end*sr))):samples;count=Math.max(1,(int)((long)(last-first)*RATE/sr));gain=Math.max(0,Math.min(2,gain));
      for(int i=0;i<count;i++){
       double x=Math.min(last-1,first+(double)i*sr/RATE);int j=(int)x;
       int a=b.get(j*ch),z=b.get(Math.min(last-1,j+1)*ch);
@@ -44,7 +47,8 @@ final class Movie {
    }
    if(count==0)throw new IOException("더빙이 비어 있어요. 다른 음성을 선택하세요");
   }
-  int total=Math.max(ticks*4800,((count+(continuous?0:6000)+4799)/4800)*4800);
+  int frameSamples=RATE/fps;
+  int total=autoDuration&&wav!=null?Math.max(frameSamples,((count+frameSamples-1)/frameSamples)*frameSamples):Math.max(ticks*4800,((count+(continuous?0:6000)+4799)/4800)*4800);
   out.write(new byte[2*(total-count)]);
  }
  static String peaks(File file)throws Exception{org.json.JSONArray a=new org.json.JSONArray();try(RandomAccessFile f=new RandomAccessFile(file,"r")){long samples=(f.length()-44)/2;if(samples<=0)return "[]";for(int i=0;i<96;i++){long start=samples*i/96,end=samples*(i+1)/96;int peak=0;for(long k=start;k<end;k+=Math.max(1,(end-start)/256)){f.seek(44+k*2);peak=Math.max(peak,Math.abs((int)Short.reverseBytes(f.readShort())));}a.put(peak/32768.0);}}return a.toString();}
@@ -118,7 +122,7 @@ final class Movie {
   Track v=null,a=null;Footage.Layer layer=null;Bitmap fixed=null,previous=null,lastImage=null,blend=null;Canvas mixCanvas=null;Paint paint=new Paint(Paint.FILTER_BITMAP_FLAG);
   try(BufferedInputStream pcm=new BufferedInputStream(new FileInputStream(new File(dir,"audio")))){
    v=new Track(vf);if(sound)a=new Track(af);
-   int frame=0,idx=0,total=ends.get(ends.size()-1)*fps/5,last=-1;
+   int frame=0,idx=0,total=ends.get(ends.size()-1),last=-1;
    byte[][] pixels=null;long samples=0,activity=System.currentTimeMillis();boolean started=false;
    byte[] buf=new byte[2048];
    while(!v.done||(sound&&!a.done)){
@@ -130,7 +134,7 @@ final class Movie {
     if(!v.inputDone&&(!sound||frame*RATE/(long)fps<samples+24000||a.inputDone)&&(slot=v.c.dequeueInputBuffer(1000))>=0){
      moved=true;v.inputDone=frame==total;
      if(!v.inputDone){
-      if(frame>=ends.get(idx)*fps/5)idx++;
+      if(frame>=ends.get(idx))idx++;
       if(last!=idx){
        if(previous!=null)previous.recycle();previous=lastImage;lastImage=null;if(layer!=null){layer.close();layer=null;}if(fixed!=null){fixed.recycle();fixed=null;}
        File path=new File(dir,idx+".jpg");org.json.JSONObject spec=clips.get(idx);
@@ -138,7 +142,7 @@ final class Movie {
        else {fixed=BitmapFactory.decodeFile(path.getPath());if(fixed==null)throw new IOException("장면 이미지 오류");}
        last=idx;
       }
-      int first=idx==0?0:ends.get(idx-1)*fps/5,limit=ends.get(idx)*fps/5;long elapsed=(frame-first)*1000000L/fps,length=(limit-first)*1000000L/fps;Bitmap current=layer==null?fixed:layer.composite(elapsed,length);org.json.JSONObject spec=clips.get(idx);String transition=spec.optString("transition");double span=Math.min(length,Math.max(200000,Math.min(2000000,spec.optDouble("transitionSeconds",.6)*1000000)));boolean fading=elapsed<span&&(transition.equals("fade")||transition.equals("dissolve")&&previous!=null);Bitmap use=current;if(fading){if(blend==null){blend=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);mixCanvas=new Canvas(blend);}mixCanvas.drawColor(Color.BLACK);paint.setAlpha(255);if(transition.equals("dissolve")&&previous!=null)mixCanvas.drawBitmap(previous,0,0,paint);paint.setAlpha((int)(255*elapsed/span));mixCanvas.drawBitmap(current,0,0,paint);paint.setAlpha(255);use=blend;}if(frame==first||layer!=null||fading||elapsed-1000000L/fps<span)pixels=yuv(use,w,h,pixels);if(frame+1==limit){lastImage=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);new Canvas(lastImage).drawBitmap(use,0,0,null);}
+      int first=idx==0?0:ends.get(idx-1),limit=ends.get(idx);long elapsed=(frame-first)*1000000L/fps,length=(limit-first)*1000000L/fps;Bitmap current=layer==null?fixed:layer.composite(elapsed,length);org.json.JSONObject spec=clips.get(idx);String transition=spec.optString("transition");double span=Math.min(length,Math.max(200000,Math.min(2000000,spec.optDouble("transitionSeconds",.6)*1000000)));boolean fading=elapsed<span&&(transition.equals("fade")||transition.equals("dissolve")&&previous!=null);Bitmap use=current;if(fading){if(blend==null){blend=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);mixCanvas=new Canvas(blend);}mixCanvas.drawColor(Color.BLACK);paint.setAlpha(255);if(transition.equals("dissolve")&&previous!=null)mixCanvas.drawBitmap(previous,0,0,paint);paint.setAlpha((int)(255*elapsed/span));mixCanvas.drawBitmap(current,0,0,paint);paint.setAlpha(255);use=blend;}if(frame==first||layer!=null||fading||elapsed-1000000L/fps<span)pixels=yuv(use,w,h,pixels);if(frame+1==limit){lastImage=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);new Canvas(lastImage).drawBitmap(use,0,0,null);}
       fill(v.c.getInputImage(slot),pixels,w,h);
      }
      v.c.queueInputBuffer(slot,0,v.inputDone?0:w*h*3/2,frame*1000000L/fps,v.inputDone?4:0);

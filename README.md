@@ -58,3 +58,12 @@ All empty documentary scenes are included in the plan, grouped by visual group a
 
 ## 4.2 Supertonic 3 local narration
 Uses ONNX Runtime Android 1.23.1, pinned archived Supertonic 3 weights (aafc6e32416a594460b32413efc49d7fe4ce6d46), downloaded to private storage by explicit user action. Four ONNX sessions, Korean text normalization, M1–M5/F1–F5, 4/8/12 denoising steps, speed and end pause, scene WAV generation. Default M2. Scene or missing/all synthesis, progress/cancel, save each successful scene, actual PCM length rounded to 0.2-second output ticks. Existing narration preserved by missing-only. Supertonic mode blocks export if a voiced scene has not been generated, avoiding silent substitution of default TTS. Models ~400MB, network for initial download or new voice style only, no paid service. ONNX runtime native libs arm64 and x86_64. Model is OpenRAIL-M; inference adapted from MIT Java reference (license in assets). Actual device speech quality and model download require testing, CI checks UI, timing and chunking without downloading weights. New package auto42; restore ZIP from 4.1; local model and stock API keys are not in ZIP.
+
+
+## 4.3 문장 분리와 더빙 길이 맞춤
+
+- 대본 가져오기는 마침표, 물음표, 느낌표와 줄바꿈에서 문장을 나눕니다. 소수점은 유지하며 긴 문장을 임의로 65자씩 자르지 않습니다.
+- 더빙 또는 제작·출력 탭에서 **마침표마다 장면 나누기 · 복사본 만들기**를 누르면 기존 다큐 장면을 나눕니다. 사진과 영상은 유지합니다. 자막과 읽을 문장의 문장 수가 다르거나 WAV를 읽지 못한 장면은 유지합니다. 연결된 음성은 글자 길이와 주변의 조용한 구간으로 경계를 추정하므로 확인이 필요합니다.
+- 기본으로 음성 길이에 맞춰 장면을 자릅니다. 출력 길이는 다음 영상 프레임 경계까지 올림하며 추가되는 시간은 최대 한 프레임입니다. 이어진 배경 영상은 이전 위치에서 계속 재생합니다. 최소 표시 시간을 쓰려면 자동 자르기를 끄세요.
+- Supertonic 새 생성 시 자동 자르기가 켜져 있으면 마지막에 인위적인 여백을 더하지 않습니다. 기존 음성 파일의 원래 무음은 유지합니다.
+- 4.3은 별도 앱입니다. 4.2에서 ZIP 전체 백업 후 4.3 홈에서 ZIP 프로젝트 복원으로 작업을 옮기세요.
