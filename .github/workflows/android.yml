@@ -24,3 +24,25 @@ jobs:
           name: JSPYT-Studio
           path: JSPYT-Studio.apk
           if-no-files-found: error
+      - name: Android 33 smoke test
+        if: env.TEST_KEY == ''
+        env:
+          TEST_KEY: ${{ secrets.JSPYT_JKS }}
+        timeout-minutes: 9
+        run: |
+          sudo chgrp "$(id -gn)" /dev/kvm && sudo chmod g+rw /dev/kvm
+          sudo apt-get update -qq > /dev/null &
+          UPDATE=$!
+          sdkmanager "emulator" "system-images;android-33;google_apis;x86_64"
+          echo no | avdmanager create avd --force --name test --package "system-images;android-33;google_apis;x86_64"
+          "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > /tmp/emulator.log 2>&1 &
+          PID=$!
+          wait "$UPDATE" || true
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+          for i in {1..120}; do
+            kill -0 "$PID" || { tail -40 /tmp/emulator.log; exit 1; }
+            if adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 2
+          done
+          adb shell input keyevent 82
+          bash test/check.sh
