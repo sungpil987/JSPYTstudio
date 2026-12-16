@@ -34,8 +34,13 @@ jobs:
           sudo apt-get update -qq > /dev/null &
           UPDATE=$!
           sdkmanager "emulator" "system-images;android-33;google_apis;x86_64"
-          echo no | avdmanager create avd --force --name test --package "system-images;android-33;google_apis;x86_64"
-          "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > /tmp/emulator.log 2>&1 &
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          export ANDROID_USER_HOME="$HOME/.android"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -d pixel_4 --force --name test --package "system-images;android-33;google_apis;x86_64"
+          find "$HOME" -name test.ini -exec cp -n {} "$ANDROID_AVD_HOME/" \; 2>/dev/null || true
+          cat "$ANDROID_AVD_HOME/test.ini"
+          "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -memory 3072 > /tmp/emulator.log 2>&1 &
           PID=$!
           wait "$UPDATE" || true
           sudo apt-get install -y -qq ffmpeg > /dev/null
