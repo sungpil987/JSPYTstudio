@@ -8,9 +8,20 @@ jar cf build/test/test.jar -C build/test/classes .
 "$B/d8" --lib "$J" --min-api 29 --output build/test build/test/test.jar
 (cd build/test && zip -q base.apk classes.dex)
 "$B/apksigner" sign --ks build/key.jks --ks-pass pass:android --out build/test.apk build/test/base.apk
-adb install JSPYT-Studio.apk
-adb install build/test.apk
+# Isolate CI from Google Play Services auto-updates. The Android 33 Google
+# APIs emulator can kill the instrumentation target when its FontsProvider
+# process restarts. This is only applied to the disposable GitHub Actions AVD.
+if [ "${GITHUB_ACTIONS:-}" = "true" ] && [ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = "1" ]; then
+  adb shell pm path android >/dev/null
+  if adb shell pm path com.google.android.gms | grep -q '^package:'; then
+    adb shell pm disable-user --user 0 com.google.android.gms
+  fi
+  adb shell input keyevent 82
+fi
+adb install --no-incremental JSPYT-Studio.apk
+adb install --no-incremental build/test.apk
 adb shell pm grant kr.jspyt.studio.auto41 android.permission.RECORD_AUDIO
+adb logcat -c
 adb shell am instrument -w kr.jspyt.test/.Smoke | tee build/result.txt
 adb logcat -d -t 2000 | grep -E 'chromium|FATAL EXCEPTION|kr.jspyt|MediaCodec|CodecException' | tail -45 || true
 grep verification=PASS build/result.txt
