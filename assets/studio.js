@@ -31,7 +31,7 @@ function fromText(){
 function clean(o){
  const str=(v,n=160)=>typeof v==='string'?v.slice(0,n):''
  let a=o.scenes||[{}];if(!Array.isArray(a)||!a.length||a.length>400)throw Error('장면은 1~400개까지 가능해요')
- return {autoDuration:o.autoDuration!==false,neuralVoice:/^[MF][1-5]$/.test(o.neuralVoice)?o.neuralVoice:'M2',neuralSpeed:Math.max(.7,Math.min(1.3,+o.neuralSpeed||.95)),neuralQuality:[4,8,12].includes(+o.neuralQuality)?+o.neuralQuality:8,neuralGap:Math.max(0,Math.min(1,Number.isFinite(+o.neuralGap)?+o.neuralGap:.2)),neuralMode:o.neuralMode===true,remoteAssets:cleanRemoteAssets(o.remoteAssets),searchFallback:o.searchFallback!==false,searchHints:cleanSearchHints(o.searchHints),fontData:validFontData(o.fontData),fontName:str(o.fontName,160),fontWeight:[400,500,600,700,900].includes(+o.fontWeight)?+o.fontWeight:400,uploadTitle:str(o.uploadTitle,100),uploadDescription:str(o.uploadDescription,5000),hashtags:str(o.hashtags,500),thumbnailText:str(o.thumbnailText,120),thumbnailPrompt:str(o.thumbnailPrompt,1000),fps:[15,20,30,60].includes(+o.fps)?+o.fps:30,livePreview:o.livePreview!==false,previewQuality:['low','balanced','high'].includes(o.previewQuality)?o.previewQuality:'balanced',series:str(o.series,80),musicId:validAudio(o.musicId),musicName:str(o.musicName,120),musicVolume:Math.max(0,Math.min(1,Number.isFinite(+o.musicVolume)?+o.musicVolume:.12)),musicLoop:o.musicLoop!==false,size:Math.min(1.45,Math.max(.65,+o.size||1)),lift:Math.max(0,Math.min(.4,+o.lift||0)),dim:Math.max(0,Math.min(.65,+o.dim||0)),italic:o.italic===true,badge:o.badge===true,tint:/^#[a-f0-9]{6}$/i.test(o.tint)?o.tint:'#bdefff',title:str(o.title,70)||'새 프로젝트',brand:str(o.brand,28)||'미지각',color:/^#[a-f0-9]{6}$/i.test(o.color)?o.color:'#ffab52',voice:str(o.voice),speed:Math.min(1.5,Math.max(.6,+o.speed||1)),pitch:Math.min(1.4,Math.max(.7,+o.pitch||1)),audio:o.audio!==false,images:{},scenes:a.map((c,i)=>{
+ return {subtitleSentences:o.subtitleSentences!==false,autoDuration:o.autoDuration!==false,neuralVoice:/^[MF][1-5]$/.test(o.neuralVoice)?o.neuralVoice:'M2',neuralSpeed:Math.max(.7,Math.min(1.3,+o.neuralSpeed||.95)),neuralQuality:[4,8,12].includes(+o.neuralQuality)?+o.neuralQuality:8,neuralGap:Math.max(0,Math.min(1,Number.isFinite(+o.neuralGap)?+o.neuralGap:.2)),neuralMode:o.neuralMode===true,remoteAssets:cleanRemoteAssets(o.remoteAssets),searchFallback:o.searchFallback!==false,searchHints:cleanSearchHints(o.searchHints),fontData:validFontData(o.fontData),fontName:str(o.fontName,160),fontWeight:[400,500,600,700,900].includes(+o.fontWeight)?+o.fontWeight:400,uploadTitle:str(o.uploadTitle,100),uploadDescription:str(o.uploadDescription,5000),hashtags:str(o.hashtags,500),thumbnailText:str(o.thumbnailText,120),thumbnailPrompt:str(o.thumbnailPrompt,1000),fps:[15,20,30,60].includes(+o.fps)?+o.fps:30,livePreview:o.livePreview!==false,previewQuality:['low','balanced','high'].includes(o.previewQuality)?o.previewQuality:'balanced',series:str(o.series,80),musicId:validAudio(o.musicId),musicName:str(o.musicName,120),musicVolume:Math.max(0,Math.min(1,Number.isFinite(+o.musicVolume)?+o.musicVolume:.12)),musicLoop:o.musicLoop!==false,size:Math.min(1.45,Math.max(.65,+o.size||1)),lift:Math.max(0,Math.min(.4,+o.lift||0)),dim:Math.max(0,Math.min(.65,+o.dim||0)),italic:o.italic===true,badge:o.badge===true,tint:/^#[a-f0-9]{6}$/i.test(o.tint)?o.tint:'#bdefff',title:str(o.title,70)||'새 프로젝트',brand:str(o.brand,28)||'미지각',color:/^#[a-f0-9]{6}$/i.test(o.color)?o.color:'#ffab52',voice:str(o.voice),speed:Math.min(1.5,Math.max(.6,+o.speed||1)),pitch:Math.min(1.4,Math.max(.7,+o.pitch||1)),audio:o.audio!==false,images:{},scenes:a.map((c,i)=>{
  let img=c.image||o.images?.[c.photo]
  let line=str(c.caption,300)
  const duration=Math.max(0,+c.duration||0),start=Math.min(Math.max(0,+c.start||0),Math.max(0,duration-.1))
@@ -129,7 +129,11 @@ async function draw(c,item,vert,hd,num,overlay=false){
   })
  }
  g.shadowColor='#000';g.shadowBlur=8
- label(item.caption,W/2,vert?1580:955,vert?54:44,F,vert?850:1650,vert?4:3,'center')
+ if(item.caption.trim()){
+  let max=vert?850:1650,{size,lines}=subtitleLayout(g,item,q,max,vert?54:44,n=>captionFont(q,n,700),vert?4:3,H*.28);
+  g.textAlign='center';g.fillStyle=F;
+  lines.forEach((line,i)=>g.fillText(line,W/2,(vert?1580:955)+(i-(lines.length-1)/2)*size*1.24,max));
+ }
 }
 async function preview(frame=false){
  if(!p)return;updatePreviewMode();
@@ -165,10 +169,10 @@ function refresh(){
   if(x.type===6)ui+=docFields(x)+autoSceneUI(x)+batchButtons();
   if(x.type!==6)ui+='<button style="width:100%;color:#bdefff" onclick="pickClip()">＋ 다큐 배경 영상 넣기</button>'+backgroundRemovalUI(x)
   if([0,2,4].includes(x.type))ui+=field('details',x.type===2?'한 줄에 항목|숫자 · 예) 타자 A|0.300 (최대 5개)':x.type===0?'목차 · 한 줄씩 최대 3개':'한 줄씩 최대 5개','scene()','area')
-  ui+=field('caption','화면 자막 · 기본 더빙 문장','scene()','area')+field('seconds','최소 표시 시간 (초) · 더빙이 길면 자동 연장','scene()','number')
+  ui+=field('caption','화면 자막 · 엔터로 줄바꿈','scene()','area')+'<button class="wide" onclick="formatSceneCaption()">현재 자막을 문장마다 줄바꿈</button>'+field('seconds','최소 표시 시간 (초) · 더빙이 길면 자동 연장','scene()','number')
   ui+='<div class="row"><button onclick="edit(0)">＋ 추가</button><button onclick="edit(1)">복제</button><button onclick="edit(2)" class="danger">삭제</button></div><div class="row"><button onclick="edit(3)">이전으로 이동</button><button onclick="edit(4)">다음으로 이동</button></div>'
  }else if(tab===1){
-  ui=styles()+fontUI()+field('brand','채널 이름','p')+field('color','강조 색상','p','color')+'<div class="row">'+['#ffab52','#ff795c','#84caff','#67dfb1','#ba98ff'].map(c=>'<button style="background:'+c+';height:35px" onclick="p.color=\''+c+'\';change();refresh()"></button>').join('')+'</div><h3>사진 구도</h3><button onclick="pics.click()">현재 장면부터 사진 넣기</button>'
+  ui=styles()+fontUI()+'<label><input type="checkbox" '+(p.subtitleSentences?'checked':'')+' onchange="p.subtitleSentences=this.checked;change();refresh()"> 마침표마다 자막 자동 줄바꿈</label><small>직접 입력한 엔터는 영상과 MP4에 그대로 적용됩니다.</small>'+field('brand','채널 이름','p')+field('color','강조 색상','p','color')+'<div class="row">'+['#ffab52','#ff795c','#84caff','#67dfb1','#ba98ff'].map(c=>'<button style="background:'+c+';height:35px" onclick="p.color=\''+c+'\';change();refresh()"></button>').join('')+'</div><h3>사진 구도</h3><button onclick="pics.click()">현재 장면부터 사진 넣기</button>'
   if(x.image||x.clip)ui+=range('zoom','확대',1,3)+range('x','가로 위치',0,1)+range('y','세로 위치',0,1)+backgroundRemovalUI(x)
    ui+=motionUI(x);
  }else if(tab===2){

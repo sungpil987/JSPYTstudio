@@ -1,4 +1,42 @@
 let micItem=null,micTimer=0,clipTimer,clipTime=0,clipIndex=0,cacheKey='',cacheImg='',pendingItem
+// Explicit newlines take priority over automatic sentence breaks.
+function subtitleText(text,q){
+ let value=String(text||'').replace(/\r\n?/g,'\n');
+ return q.subtitleSentences!==false&&!value.includes('\n')?split(value).join('\n'):value;
+}
+function wrapSubtitleLines(g,text,max){
+ let lines=[];
+ for(let paragraph of text.split('\n')){
+  let line='';
+  for(let word of paragraph.trim().split(/\s+/).filter(Boolean)){
+   let joined=line?line+' '+word:word;
+   if(g.measureText(joined).width<=max){line=joined;continue}
+   if(line){lines.push(line);line=''}
+   if(g.measureText(word).width<=max){line=word;continue}
+   for(let ch of word){
+    if(line&&g.measureText(line+ch).width>max){lines.push(line);line=''}
+    line+=ch;
+   }
+  }
+  lines.push(line);
+ }
+ return lines;
+}
+function subtitleLayout(g,item,q,max,initial,fontAt,preferred,height){
+ let text=subtitleText(item.caption,q),target=Math.max(preferred,text.split('\n').length),size=initial,lines;
+ for(;;){
+  g.font=fontAt(size);lines=wrapSubtitleLines(g,text,max);
+  if((lines.length<=target||size<=30)&&lines.length*size*1.24<=height||size<=12)break;
+  size=Math.max(12,size-2);
+ }
+ return {size,lines};
+}
+function formatSceneCaption(){
+ let x=scene(),lines=split(x.caption);
+ if(!lines.length)return;
+ if(!x.say)x.say=x.caption;
+ x.caption=lines.join('\n');change();refresh();
+}
 function filmDraw(g,W,H,item,q,vert,im,overlay){
  if(!overlay){
   g.fillStyle='#15171a';g.fillRect(0,0,W,H)
@@ -21,20 +59,9 @@ function filmDraw(g,W,H,item,q,vert,im,overlay){
   g.fillStyle=q.tint;g.beginPath();g.arc(W-x-58,top,58,0,Math.PI*2);g.fill()
   g.textAlign='center';g.fillStyle='#14222b';g.font=captionFont(q,30,700);g.fillText(q.brand.slice(0,8),W-x-58,top,96)
  }
- let size=Math.round((vert?58:61)*q.size),max=W*(vert?.80:.88),lines
- do{
-  lines=[''];g.font=captionFont(q,size,900)
-  for(let word of item.caption.trim().split(/\s+/)){
-   let i=lines.length-1,test=lines[i]?lines[i]+' '+word:word
-   if(g.measureText(test).width<=max)lines[i]=test
-   else if(g.measureText(word).width<=max)lines.push(word)
-   else for(let ch of word){if(g.measureText(lines[lines.length-1]+ch).width>max)lines.push('');lines[lines.length-1]+=ch}
-  }
-  if(lines.length<=(vert?4:2)||size<=32)break
-  size-=2
- }while(true)
+ let max=W*(vert?.80:.88),y=H*(vert?.79:.90)-q.lift*H;
+ let {size,lines}=subtitleLayout(g,item,q,max,Math.round((vert?58:61)*q.size),n=>captionFont(q,n,900),vert?4:2,Math.max(H*.12,y-H*.14));
  g.textAlign='center';g.fillStyle=q.tint;g.strokeStyle='rgba(0,0,0,.56)';g.lineWidth=5;g.lineJoin='round'
- let y=H*(vert?.79:.90)-q.lift*H
  lines.forEach((str,i)=>{
   g.save();g.translate(W*(vert?.475:.5),y-(lines.length-1-i)*size*1.24)
   if(q.italic)g.transform(1,0,-.14,1,0,0)
