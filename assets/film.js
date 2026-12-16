@@ -11,7 +11,7 @@ function filmDraw(g,W,H,item,q,vert,im,overlay){
   if(im){
    let z=Math.max(W/im.width,H/im.height)*item.zoom,w=W/z,h=H/z
    g.drawImage(im,(im.width-w)*item.x,(im.height-h)*item.y,w,h,0,0,W,H)
-  }else{
+  }else if(!item.blank){
    g.fillStyle='#a9b7be';g.textAlign='center';g.font='42px sans-serif';g.fillText(item.clip?'영상 불러오는 중':'사진 또는 배경 영상을 선택하세요',W/2,H/2)
   }
  }
@@ -54,7 +54,7 @@ function filmAll(){
 function pickClip(){stopPlay();pendingItem=scene();phone.pickVideo()}
 function gotClip(id,duration){
  if(!p||!p.scenes.includes(pendingItem))return
- Object.assign(pendingItem,{type:6,follow:false,clip:id,start:0,duration,clipLength:Math.min(6,duration),zoom:1,x:.5,y:.5})
+ Object.assign(pendingItem,{type:6,blank:false,follow:false,clip:id,start:0,duration,clipLength:Math.min(6,duration),zoom:1,x:.5,y:.5})
  change();refresh();toast('배경 영상 연결 · 원본 소리 끔')
 }
 function safeVideoLength(x){return Math.max(.1,Math.min(x.duration||.1,x.clipLength||6))}
@@ -91,7 +91,7 @@ function filmOptions(x){
 function carry(){
  let a=scene(),b=p.scenes[s+1];if(!b)return toast('다음 장면을 먼저 추가하세요')
  let {clip,duration,zoom,x,y}=a
- Object.assign(b,{clip,duration,clipLength:safeVideoLength(a),zoom,x,y,follow:true,type:6,start:Math.round(Math.min(duration-safeVideoLength(a),a.start+seconds(a))*10)/10})
+ Object.assign(b,{blank:false,clip,duration,clipLength:safeVideoLength(a),zoom,x,y,follow:true,type:6,start:Math.round(Math.min(duration-safeVideoLength(a),a.start+seconds(a))*10)/10})
  s++;change();refresh()
 }
 function styles(){
@@ -114,7 +114,7 @@ function recordUI(x){
  return '<div class="card"><b>내 목소리'+(x.take?' · '+takeLength(x).toFixed(1)+'초':'')+'</b><p>'+esc(x.say||x.caption||'먼저 장면에서 자막을 입력하세요.')+'</p><div class="row"><button style="background:#ff7366;color:#191419" onclick="recordNow()">'+(x.take?'다시 녹음':'● 녹음')+'</button>'+(x.take?'<button onclick="hear()">▶ 듣기</button><button onclick="dropTake()">삭제</button>':'')+'</div><small>녹음이 있으면 이 장면은 내 목소리로 저장돼요.</small></div>'
 }
 function takeLength(a){return Math.max(0,(a.take.length*.75-44)/32000)}
-function seconds(a){return Math.max(1,a.seconds,a.take?takeLength(a)+.25:p.audio?(a.say||a.caption).length/5/p.speed:0)}
+function seconds(a){return Math.max(1,a.seconds,a.audioId?a.audioSeconds+.25:a.take?takeLength(a)+.25:p.audio?(a.say||a.caption).length/5/p.speed:0)}
 function dropTake(){if(confirm('이 장면의 녹음을 지울까요?')){scene().take='';change();refresh()}}
 function recordNow(){
  stopPlay();micItem=scene();micScript.textContent=micItem.say||micItem.caption;micStatus.textContent='마이크 준비 중';endMic.disabled=true;micBox.showModal();phone.record()
@@ -128,9 +128,7 @@ function micStarted(){
 function micEnd(data,msg){
  clearInterval(micTimer);micBox.close()
  if(data&&micItem&&p&&p.scenes.includes(micItem)){
-  let old=micItem.take;micItem.take=data
-  if(packed().length>30000000){micItem.take=old;msg='용량 한도 초과 · 프로젝트를 나눠서 녹음하세요'}
-  else{change();persist();refresh();msg='내 목소리 저장 완료'}
+  let id=phone.storeAudio(data);if(!id){msg='녹음 저장 실패'}else{Object.assign(micItem,{take:'',audioId:id,audioName:'직접 녹음',audioSeconds:Math.max(0,(data.length*.75-44)/32000)});change();persist();refresh();msg='내 목소리 저장 완료'}
  }
  micItem=null;toast(msg)
 }
@@ -147,7 +145,7 @@ function fillBackground(){
  let {clip,duration,zoom,x,y,image,start}=a,prev=a
  for(let b of targets){
   if(clip)start=Math.min(Math.max(0,start+seconds(prev)),Math.max(0,duration-safeVideoLength(prev)))
-  Object.assign(b,{clip,duration,clipLength:clip?safeVideoLength(prev):undefined,zoom,x,y,image:clip?'':image,type:6,start,follow:!!clip})
+  Object.assign(b,{blank:false,clip,duration,clipLength:clip?safeVideoLength(prev):undefined,zoom,x,y,image:clip?'':image,type:6,start,follow:!!clip})
   prev=b
  }
  change();persist();refresh();toast(targets.length+'개 장면에 적용했어요')

@@ -20,12 +20,13 @@ public class Smoke extends Instrumentation {
  public void onStart(){
   Bundle b=new Bundle();
   try{
-   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.film12","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.doc20","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
    runOnMainSync(()->page=(WebView)((ViewGroup)act.findViewById(android.R.id.content)).getChildAt(0));
-   waitFor("typeof demo==='function' && !!window.Phone");
+   waitFor("typeof mijigakDemo==='function' && !!window.Phone");
+   eval("mijigakDemo()");waitFor("p.scenes.length===11 && p.brand==='미지각'");eval("goHome()");
    eval("demo(0);p.audio=false;queue=null;output();begin(false)");
    waitFor("!running && desc.textContent.startsWith('Movies/')");
-   b.putString("landscape",eval("desc.textContent"));
+   b.putString("landscape",eval("desc.textContent"));waitFor("renderTimes.length===queue.length && srtText(true).includes(' --> ')");
    eval("renderBox.close();goHome();demo(1);p.audio=false;tab=3;refresh();output();begin(true)");
    waitFor("!running && desc.textContent.startsWith('Movies/')");
    b.putString("vertical",eval("desc.textContent"));Context app=act.getApplicationContext();
@@ -37,7 +38,7 @@ public class Smoke extends Instrumentation {
    }
    eval("renderBox.close();goHome();filmDemo();p.audio=false;tab=2;refresh();recordNow()");
    waitFor("!endMic.disabled");Thread.sleep(1150);eval("phone.endRecord()");
-   waitFor("!micItem && scene().take.length>1000");
+   waitFor("!micItem && scene().audioId.length>0");
    eval("scene().clip='"+id+"';scene().seconds=2;scene().start=3.1;scene().duration=12;p.scenes[1].image='';p.scenes[1].seconds=1;window.confirm=()=>true;fillBackground();refresh()");
    waitFor("p.scenes[1].follow");waitFor("cacheImg.length>1000");
    eval("output();begin(false)");

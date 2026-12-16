@@ -1,8 +1,8 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kr.jspyt.studio.film12" android:versionCode="1" android:versionName="1.2">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kr.jspyt.studio.doc20" android:versionCode="1" android:versionName="2.0">
  <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
  <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
- <application android:theme="@android:style/Theme.Material.NoActionBar" android:label="JSPYT Film 1.2" android:icon="@drawable/logo" android:allowBackup="false">
+ <application android:theme="@android:style/Theme.Material.NoActionBar" android:label="JSPYT Documentary" android:icon="@drawable/logo" android:allowBackup="false">
  <activity android:name="kr.jspyt.studio.Studio" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboardHidden|uiMode" android:exported="true">
  <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
  </activity></application></manifest>

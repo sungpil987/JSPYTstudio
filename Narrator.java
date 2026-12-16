@@ -47,6 +47,7 @@ final class Narrator {
   if(bytes.length<44||bytes.length>3840044||bytes[0]!='R'||bytes[1]!='I'||bytes[8]!='W')throw new IOException("녹음 파일 오류");
   try(FileOutputStream out=new FileOutputStream(f)){out.write(bytes);}
  }
+ synchronized void playFile(File f)throws Exception{stopPlayer();try{player=new MediaPlayer();player.setDataSource(f.getPath());player.prepare();player.start();}catch(Exception e){stopPlayer();throw e;}}
  synchronized void play(String data){
   stopPlayer();
   try{

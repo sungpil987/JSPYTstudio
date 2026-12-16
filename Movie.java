@@ -45,6 +45,17 @@ final class Movie {
   int total=Math.max(ticks*4800,((count+6000+4799)/4800)*4800);
   out.write(new byte[2*(total-count)]);
  }
+ interface Check {void run() throws Exception;}
+ static void mix(File pcm,File wav,File temp,double volume,boolean loop,Check check)throws Exception{
+  try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(temp)))){append(wav,out,0);}
+  volume=Math.max(0,Math.min(1,volume));
+  try(RandomAccessFile voice=new RandomAccessFile(pcm,"rw");RandomAccessFile bg=new RandomAccessFile(temp,"r")){
+   long pos=0,n=voice.length();byte[] a=new byte[16384],b=new byte[16384];
+   while(pos<n){check.run();voice.seek(pos);int len=(int)Math.min(a.length,n-pos);voice.readFully(a,0,len);Arrays.fill(b,(byte)0);int got=0;while(got<len){int k=bg.read(b,got,len-got);if(k<0){if(!loop)break;bg.seek(0);}else got+=k;}
+    for(int i=0;i<len;i+=2){int v=(short)((a[i]&255)|(a[i+1]<<8)),s=(short)((b[i]&255)|(b[i+1]<<8));int z=(int)Math.max(-32768,Math.min(32767,v+s*volume));a[i]=(byte)z;a[i+1]=(byte)(z>>8);}voice.seek(pos);voice.write(a,0,len);pos+=len;
+   }
+  }finally{temp.delete();}
+ }
  static byte clamp(int x){return (byte)Math.max(0,Math.min(255,x));}
  static byte[][] yuv(Bitmap bm,int w,int h,byte[][] p)throws Exception{
   if(bm==null||bm.getWidth()!=w||bm.getHeight()!=h)throw new IOException("장면 크기 오류");

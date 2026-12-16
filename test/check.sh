@@ -10,7 +10,7 @@ jar cf build/test/test.jar -C build/test/classes .
 "$B/apksigner" sign --ks build/key.jks --ks-pass pass:android --out build/test.apk build/test/base.apk
 adb install JSPYT-Studio.apk
 adb install build/test.apk
-adb shell pm grant kr.jspyt.studio.film12 android.permission.RECORD_AUDIO
+adb shell pm grant kr.jspyt.studio.doc20 android.permission.RECORD_AUDIO
 adb shell am instrument -w kr.jspyt.test/.Smoke | tee build/result.txt
 adb logcat -d -t 2000 | grep -E 'chromium|FATAL EXCEPTION|kr.jspyt|MediaCodec|CodecException' | tail -45 || true
 grep verification=PASS build/result.txt
