@@ -1,0 +1,149 @@
+package kr.jspyt.studio;
+import android.media.*;
+import android.graphics.*;
+import android.content.*;
+import android.provider.MediaStore;
+import android.net.Uri;
+import java.io.*;
+import java.nio.*;
+import java.util.*;
+
+final class Movie {
+ static final int RATE=24000;
+ interface Progress {void check(int percent) throws Exception;}
+ static int le(RandomAccessFile f)throws Exception{return Integer.reverseBytes(f.readInt());}
+ static int word(RandomAccessFile f)throws Exception{return Short.reverseBytes(f.readShort())&65535;}
+ // Normalize each TTS utterance separately, then pad for reading time.
+ static void append(File wav, DataOutputStream out,int ticks)throws Exception{
+  int count=0;
+  if(wav!=null)try(RandomAccessFile f=new RandomAccessFile(wav,"r")){
+   if(f.readInt()!=0x52494646)throw new IOException("WAV 형식이 아닙니다");
+   f.seek(12);int sr=0,ch=0;
+   while(f.getFilePointer()+8<=f.length()){
+    int type=f.readInt(),len=le(f);long pos=f.getFilePointer();
+    if(len<0||pos+len>f.length())throw new IOException("음성 데이터 오류");
+    if(type==0x666d7420){
+     int fmt=word(f);ch=word(f);sr=le(f);f.skipBytes(6);
+     if(fmt!=1||word(f)!=16||ch<1||ch>2||sr<8000||sr>96000)throw new IOException("16비트 PCM 한국어 음성을 선택하세요");
+    }else if(type==0x64617461&&sr>0){
+     byte[] data=new byte[len];f.readFully(data);
+     ShortBuffer b=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer();
+     int samples=b.limit()/ch;
+     if(samples==0)break;
+     count=(int)((long)samples*RATE/sr);
+     for(int i=0;i<count;i++){
+      double x=(double)i*sr/RATE;int j=(int)x;
+      int a=b.get(j*ch),z=b.get(Math.min(samples-1,j+1)*ch);
+      out.writeShort(Short.reverseBytes((short)(a+(z-a)*(x-j))));
+     }
+     break;
+    }
+    f.seek(pos+len+(len&1));
+   }
+   if(count==0)throw new IOException("더빙이 비어 있어요. 다른 음성을 선택하세요");
+  }
+  int total=Math.max(ticks*4800,((count+6000+4799)/4800)*4800);
+  out.write(new byte[2*(total-count)]);
+ }
+ static byte clamp(int x){return (byte)Math.max(0,Math.min(255,x));}
+ static byte[][] yuv(File file,int w,int h)throws Exception{
+  Bitmap bm=BitmapFactory.decodeFile(file.getPath());
+  if(bm==null||bm.getWidth()!=w||bm.getHeight()!=h)throw new IOException("장면 크기 오류");
+  int[] row=new int[w];byte[][] p={new byte[w*h],new byte[w*h/4],new byte[w*h/4]};
+  for(int y=0;y<h;y++){
+   bm.getPixels(row,0,w,0,y,w,1);
+   for(int x=0;x<w;x++){
+    int c=row[x],r=c>>16&255,g=c>>8&255,b=c&255;
+    p[0][y*w+x]=clamp(16+((66*r+129*g+25*b+128)>>8));
+    if(((y|x)&1)==0){
+     int k=y/2*w/2+x/2;
+     p[1][k]=clamp(128+((-38*r-74*g+112*b+128)>>8));
+     p[2][k]=clamp(128+((112*r-94*g-18*b+128)>>8));
+    }
+   }
+  }
+  bm.recycle();return p;
+ }
+ static void fill(Image im,byte[][] data,int w,int h)throws Exception{
+  if(im==null)throw new IOException("이 기기에서 영상 인코더 입력을 지원하지 않아요");
+  for(int i=0;i<3;i++){
+   Image.Plane p=im.getPlanes()[i];ByteBuffer b=p.getBuffer();
+   int width=i==0?w:w/2, height=i==0?h:h/2,step=p.getPixelStride(),start=b.position();
+   for(int y=0;y<height;y++){
+    int base=start+y*p.getRowStride();
+    if(step==1){b.position(base);b.put(data[i],y*width,width);}
+    else for(int x=0;x<width;x++)b.put(base+x*step,data[i][y*width+x]);
+   }
+  }
+ }
+ static class Track {
+  MediaCodec c; int id=-1; boolean inputDone,done; MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
+  Track(MediaFormat fmt)throws Exception{
+   c=MediaCodec.createEncoderByType(fmt.getString(MediaFormat.KEY_MIME));
+   try{c.configure(fmt,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);c.start();}catch(Exception e){c.release();throw e;}
+  }
+  boolean drain(MediaMuxer mux,boolean ready)throws Exception{
+   if(done||(!ready&&id>=0))return false;
+   int i=c.dequeueOutputBuffer(info,1000);
+   if(i==MediaCodec.INFO_OUTPUT_FORMAT_CHANGED){id=mux.addTrack(c.getOutputFormat());return true;}
+   if(i<0)return false;
+   if(info.size>0&&(info.flags&MediaCodec.BUFFER_FLAG_CODEC_CONFIG)==0)mux.writeSampleData(id,c.getOutputBuffer(i),info);
+   done=(info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0;c.releaseOutputBuffer(i,false);return true;
+  }
+ }
+ static void render(File dir,int w,int h,List<Integer> ends,boolean sound,Progress progress)throws Exception{
+  MediaFormat vf=MediaFormat.createVideoFormat("video/avc",w,h);
+  vf.setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
+  vf.setInteger(MediaFormat.KEY_BIT_RATE,3200000);vf.setInteger(MediaFormat.KEY_FRAME_RATE,5);
+  vf.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,4);
+  MediaFormat af=MediaFormat.createAudioFormat("audio/mp4a-latm",RATE,1);
+  af.setInteger(MediaFormat.KEY_AAC_PROFILE,MediaCodecInfo.CodecProfileLevel.AACObjectLC);
+  af.setInteger(MediaFormat.KEY_BIT_RATE,64000);
+  MediaMuxer mux=new MediaMuxer(new File(dir,"out.mp4").getPath(),MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+  Track v=null,a=null;
+  try(BufferedInputStream pcm=new BufferedInputStream(new FileInputStream(new File(dir,"audio")))){
+   v=new Track(vf);if(sound)a=new Track(af);
+   int frame=0,idx=0,total=ends.get(ends.size()-1),last=-1;
+   byte[][] pixels=null;long samples=0,activity=System.currentTimeMillis();boolean started=false;
+   byte[] buf=new byte[2048];
+   while(!v.done||(sound&&!a.done)){
+    progress.check(frame*100/total);
+    boolean moved=v.drain(mux,started);
+    if(sound)moved|=a.drain(mux,started);
+    if(!started&&v.id>=0&&(!sound||a.id>=0)){mux.start();started=true;}
+    int slot;
+    if(!v.inputDone&&(!sound||frame*4800L<samples+24000||a.inputDone)&&(slot=v.c.dequeueInputBuffer(1000))>=0){
+     moved=true;v.inputDone=frame==total;
+     if(!v.inputDone){
+      if(frame>=ends.get(idx))idx++;
+      if(last!=idx){pixels=yuv(new File(dir,idx+".jpg"),w,h);last=idx;}
+      fill(v.c.getInputImage(slot),pixels,w,h);
+     }
+     v.c.queueInputBuffer(slot,0,v.inputDone?0:w*h*3/2,frame*200000L,v.inputDone?4:0);
+     if(!v.inputDone)frame++;
+    }
+    if(sound&&!a.inputDone&&(samples<frame*4800L+24000||v.inputDone)&&(slot=a.c.dequeueInputBuffer(1000))>=0){
+     moved=true;ByteBuffer b=a.c.getInputBuffer(slot);int n=pcm.read(buf,0,Math.min(b.remaining(),buf.length));a.inputDone=n<0;
+     if(n>0)b.put(buf,0,n);
+     a.c.queueInputBuffer(slot,0,Math.max(0,n),samples*1000000L/RATE,a.inputDone?4:0);if(n>0)samples+=n/2;
+    }
+    if(moved)activity=System.currentTimeMillis();
+    else if(System.currentTimeMillis()-activity>30000)throw new IOException("인코더 응답 지연. 720p로 다시 시도하세요");
+   }
+   mux.stop();
+  }finally{if(a!=null)a.c.release();if(v!=null)v.c.release();mux.release();}
+ }
+ static String publish(Context ctx,File dir)throws Exception{
+  String name="JSPYT_"+System.currentTimeMillis()+".mp4";ContentValues cv=new ContentValues();
+  cv.put("_display_name",name);cv.put("mime_type","video/mp4");cv.put("relative_path","Movies/JSPYT");cv.put("is_pending",1);
+  ContentResolver r=ctx.getContentResolver();Uri u=r.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,cv);
+  if(u==null)throw new IOException("저장 공간을 확인하세요");
+  try{
+   try(InputStream in=new FileInputStream(new File(dir,"out.mp4"));OutputStream out=r.openOutputStream(u)){
+    byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)out.write(b,0,n);
+   }
+   cv.clear();cv.put("is_pending",0);if(r.update(u,cv,null,null)==0)throw new IOException("저장 실패");
+  }catch(Exception e){r.delete(u,null,null);throw e;}
+  return "Movies/JSPYT/"+name;
+ }
+}

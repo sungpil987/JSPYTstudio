@@ -1,0 +1,24 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src data: blob:">
+<title>JSPYT Studio</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{background:#101116;color:#fafafa;margin:0 auto;font:15px/1.5 sans-serif;max-width:720px;padding:0 16px 70px;overflow-wrap:anywhere}h2,h3,p{margin:10px 0}h2{font-size:25px;letter-spacing:-1px}h3{font-size:17px;margin-top:24px}small,label,.dim{font-size:13px;color:#adafbc}label{display:block;margin:13px 0 5px}b{color:#ffb263}button,select,input,textarea{font:inherit;background:#24262f;color:#fafafa;border:1px solid transparent;border-radius:12px;padding:11px;min-width:0}button{cursor:pointer;font-weight:600;font-size:14px}button:active{opacity:.7}input,textarea,select{width:100%;outline:none;border-color:#343640}textarea{resize:vertical;display:block}input:focus,textarea:focus{border-color:#ffaf56}input[type=range]{padding:0;accent-color:#ffac55}input[type=checkbox]{width:auto;accent-color:#ffac55;transform:scale(1.25)}.primary{background:#ffaf5c;color:#211607}.row,header{display:flex;align-items:center;gap:8px;margin:9px 0}.row>*{flex:1}.grow{flex:1}.card{border:1px solid #30313b;background:#191b22;border-radius:18px;padding:15px;margin:10px 0}.ghost{background:none;color:#bfc1cd;padding:9px}.danger{color:#ff978f}header{height:56px;margin:0}header strong{font-size:18px;letter-spacing:-.5px}#hero{background:linear-gradient(120deg,#30241f,#201d20);padding:20px;border:1px solid #553c2a;border-radius:21px;margin-top:14px}#hero button{width:100%;margin-top:15px}#samples button{text-align:left;padding:16px 12px;background:#1e2129}#samples span{display:block;color:#ffad55;margin-bottom:14px;font-size:12px;letter-spacing:1px}#samples button+button span{color:#ff836c}#top{position:sticky;top:0;background:#101116;z-index:2;padding-bottom:3px}canvas{display:block;width:100%;max-height:31vh;object-fit:contain;background:#08090c;border-radius:10px}#strip{display:flex;overflow:auto;gap:7px;padding:5px 0;scrollbar-width:none}#strip button{flex:none;width:109px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;padding:9px}#strip .on,.on{color:#ffb15f;border-color:#ffad55;background:#31251f}.tabs button{padding:9px 2px;font-size:13px}.tabs{margin:5px 0 10px}#toast{position:fixed;bottom:26px;left:6%;width:88%;padding:14px;background:#f7f7f8;color:#151519;border-radius:13px;z-index:8;text-align:center}dialog{background:#191b22;color:white;border:1px solid #3b3b43;border-radius:20px;width:92%;max-width:490px}dialog::backdrop{background:#000b}progress{width:100%;accent-color:#ffaf5c}summary{padding:10px 0;cursor:pointer} [hidden]{display:none!important}
+</style>
+<section id="home">
+<header><strong><b>◉</b>　JSPYT Studio</strong><div class="grow"></div><small>1.0</small></header>
+<div id="hero"><b>STORY STUDIO</b><h2>대본에서 영상까지</h2><div class="dim">대본을 붙여 넣으면 장면과 자막이 만들어져요.</div><button class="primary" onclick="scriptBox.showModal()">＋ 대본으로 시작</button></div>
+<div class="row"><button onclick="projectFile.click()">프로젝트 열기</button><button onclick="start({})">빈 프로젝트</button></div>
+<h3>예제로 시작하기</h3><div class="row" id="samples"><button onclick="demo(0)"><span>BASEBALL　01</span>같은 타율, 다른 출루율</button><button onclick="demo(1)"><span>HIP-HOP　01</span>덴젤 커리의 Walkin</button></div>
+<h3>내 프로젝트</h3><div id="recent"></div>
+<details class="card"><summary>처음이라면 · 사용 방법</summary>예제를 열고 아래 장면을 누르세요. 사진은 선택한 장면부터 순서대로 들어가요. 더빙 탭에서 한국어 음성을 미리 듣고 출력하세요. 음성이 없다면 휴대폰의 글자 읽어주기 설정에서 한국어 음성을 설치하고 앱을 다시 열어 주세요.<p>토비에게 JSPYT 프로젝트 JSON을 요청하고 ‘프로젝트 열기’에서 선택하세요. 프로젝트 탭에서 사진이 포함된 백업도 만들 수 있어요.</p></details>
+</section>
+<dialog id="scriptBox"><h2>대본 가져오기</h2><input id="newTitle" placeholder="영상 제목"><label>문장이나 줄 단위로 장면을 나눠요.</label><textarea id="scriptText" rows="8" placeholder="여기에 대본을 붙여 넣으세요."></textarea><div class="row"><button onclick="scriptBox.close()">취소</button><button class="primary" onclick="fromText()">장면 만들기</button></div></dialog>
+<section id="editor" hidden>
+<div id="top"><header><button class="ghost" onclick="goHome()">〈 홈</button><small class="grow" id="status"></small><button onclick="togglePlay()" id="playBtn">▶ 재생</button><button class="primary" onclick="output()">내보내기</button></header>
+<canvas id="screenView"></canvas><div id="strip"></div><div id="tabs" class="row tabs"></div></div>
+<div id="panel"></div>
+</section>
+<input type="file" hidden id="projectFile"><input type="file" hidden multiple accept="image/*" id="pics">
+<dialog id="renderBox"><h2 id="phase">영상 저장</h2><div id="desc"></div><progress id="meter" value="0" max="100"></progress><div id="controls" class="row"></div></dialog>
+<div hidden id="toast"></div>
+<script src="photos.js"></script><script src="studio.js"></script></html>
