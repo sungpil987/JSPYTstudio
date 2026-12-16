@@ -14,6 +14,7 @@ function filmDraw(g,W,H,item,q,vert,im,overlay){
  g.fillStyle=shade;g.fillRect(0,0,W,H)
  if(q.dim){g.fillStyle='rgba(0,0,0,'+q.dim+')';g.fillRect(0,0,W,H)}
  const top=vert?166:110,x=vert?60:65
+ if(item.mediaIllustration&&!item.mediaFallback){g.save();g.font=captionFont(q,vert?28:25,400);g.textAlign='right';g.fillStyle='#e5eff5';g.shadowColor='#000';g.shadowBlur=4;g.fillText('설명용 자료 화면',W-x,vert?235:top+45);g.restore()}
  g.save();g.shadowBlur=9;g.shadowColor='#000';g.fillStyle='#fff';g.textAlign='left';g.font=captionFont(q,50,400,'italic')
  g.fillText(item.tag,x,top,W*.70);g.restore()
  if(q.badge){
@@ -48,7 +49,7 @@ function filmAll(){
 function pickClip(){stopPlay();pendingItem=scene();phone.pickVideo()}
 function gotClip(id,duration){
  if(!p||!p.scenes.includes(pendingItem))return
- Object.assign(pendingItem,{type:6,blank:false,follow:false,image:'',clip:id,start:0,duration,clipLength:duration,loopMode:'auto',repeat:true,zoom:1,x:.5,y:.5})
+ Object.assign(pendingItem,{type:6,blank:false,follow:false,image:'',mediaCredit:'',mediaReview:false,mediaIllustration:false,mediaFallback:false,clip:id,start:0,duration,clipLength:duration,loopMode:'auto',repeat:true,zoom:1,x:.5,y:.5})
  change();refresh();toast('배경 영상 연결 · 원본 소리 끔')
 }
 function safeVideoLength(x){return Math.max(.1,Math.min(Math.max(.1,(x.duration||.1)-(x.start||0)),x.clipLength||x.duration||.1))}
@@ -178,7 +179,7 @@ function detachBackgrounds(indices,kind){
   let a=list[i];if(!a)continue;
   if(kind!=='video')a.image='';
   if(kind!=='photo')Object.assign(a,{clip:'',follow:false,start:0,duration:0,clipLength:.1,loopMode:'auto',repeat:true});
-  if(!a.clip&&!a.image)a.blank=false;
+  if(!a.clip&&!a.image){a.blank=false;a.mediaCredit='';a.mediaReview=false;a.mediaIllustration=false;a.mediaFallback=false;}
  }
  // Remaining scenes keep their previous calculated starting position.
  for(let i=0;i<list.length;i++){
