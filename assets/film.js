@@ -97,12 +97,12 @@ function clipFrame(n,url){
  if(n!==clipIndex||!p||!scene().clip||running)return
  if(!url){toast('동영상을 다시 선택하세요');return}
  cacheImg=url;preview(true)
- if(playing)clipTimer=setTimeout(()=>requestThumb(scene()),100)
+ if(playing)clipTimer=setTimeout(()=>requestThumb(scene()),p.previewQuality==='low'?130:80)
 }
 function requestThumb(a){
  clearTimeout(clipTimer)
  if(!a.clip||a.type!==6||running)return
- phone.thumb(a.clip,a.start,scenePlaybackOffset(),safeVideoLength(a),++clipIndex,a.repeat)
+ phone.thumb(a.clip,previewClipStart(a),scenePlaybackOffset(),safeVideoLength(a),++clipIndex,a.repeat,previewEdge())
 }
 function recordUI(x){
  return '<div class="card"><b>내 목소리'+(x.audioId?' · '+x.audioSeconds.toFixed(1)+'초':x.take?' · '+takeLength(x).toFixed(1)+'초':'')+'</b><p>'+esc(x.say||x.caption||'먼저 장면에서 자막을 입력하세요.')+'</p><div class="row"><button style="background:#ff7366;color:#191419" onclick="recordNow()">'+(x.take||x.audioId?'다시 녹음':'● 녹음')+'</button>'+(x.take?'<button onclick="hear()">▶ 듣기</button><button onclick="dropTake()">삭제</button>':'')+'</div><small>녹음이 있으면 이 장면은 내 목소리로 저장돼요.</small></div>'

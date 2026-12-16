@@ -34,8 +34,8 @@ final class Footage implements AutoCloseable {
   if(b==null)throw new IOException("이 영상은 읽지 못했어요. H.264 MP4를 선택하세요");
   return b;
  }
- String preview(long start,long elapsed,long clipLength,boolean repeat)throws IOException{
-  Bitmap b=get(start,elapsed,clipLength,repeat,800,800);
+ String preview(long start,long elapsed,long clipLength,boolean repeat,int edge)throws IOException{
+  int cap=Math.max(360,Math.min(1920,edge));Bitmap b=get(start,elapsed,clipLength,repeat,cap,cap);
   ByteArrayOutputStream out=new ByteArrayOutputStream();
   b.compress(Bitmap.CompressFormat.JPEG,85,out);b.recycle();
   return "data:image/jpeg;base64,"+Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP);

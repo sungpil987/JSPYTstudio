@@ -12,7 +12,7 @@ function fromText(){
 function clean(o){
  const str=(v,n=160)=>typeof v==='string'?v.slice(0,n):''
  let a=o.scenes||[{}];if(!Array.isArray(a)||!a.length||a.length>400)throw Error('장면은 1~400개까지 가능해요')
- return {fontData:validFontData(o.fontData),fontName:str(o.fontName,160),fontWeight:[400,500,600,700,900].includes(+o.fontWeight)?+o.fontWeight:400,uploadTitle:str(o.uploadTitle,100),uploadDescription:str(o.uploadDescription,5000),hashtags:str(o.hashtags,500),thumbnailText:str(o.thumbnailText,120),thumbnailPrompt:str(o.thumbnailPrompt,1000),fps:[15,20,30,60].includes(+o.fps)?+o.fps:30,livePreview:o.livePreview!==false,series:str(o.series,80),musicId:validAudio(o.musicId),musicName:str(o.musicName,120),musicVolume:Math.max(0,Math.min(1,Number.isFinite(+o.musicVolume)?+o.musicVolume:.12)),musicLoop:o.musicLoop!==false,size:Math.min(1.45,Math.max(.65,+o.size||1)),lift:Math.max(0,Math.min(.4,+o.lift||0)),dim:Math.max(0,Math.min(.65,+o.dim||0)),italic:o.italic===true,badge:o.badge===true,tint:/^#[a-f0-9]{6}$/i.test(o.tint)?o.tint:'#bdefff',title:str(o.title,70)||'새 프로젝트',brand:str(o.brand,28)||'미지각',color:/^#[a-f0-9]{6}$/i.test(o.color)?o.color:'#ffab52',voice:str(o.voice),speed:Math.min(1.5,Math.max(.6,+o.speed||1)),pitch:Math.min(1.4,Math.max(.7,+o.pitch||1)),audio:o.audio!==false,images:{},scenes:a.map((c,i)=>{
+ return {fontData:validFontData(o.fontData),fontName:str(o.fontName,160),fontWeight:[400,500,600,700,900].includes(+o.fontWeight)?+o.fontWeight:400,uploadTitle:str(o.uploadTitle,100),uploadDescription:str(o.uploadDescription,5000),hashtags:str(o.hashtags,500),thumbnailText:str(o.thumbnailText,120),thumbnailPrompt:str(o.thumbnailPrompt,1000),fps:[15,20,30,60].includes(+o.fps)?+o.fps:30,livePreview:o.livePreview!==false,previewQuality:['low','balanced','high'].includes(o.previewQuality)?o.previewQuality:'balanced',series:str(o.series,80),musicId:validAudio(o.musicId),musicName:str(o.musicName,120),musicVolume:Math.max(0,Math.min(1,Number.isFinite(+o.musicVolume)?+o.musicVolume:.12)),musicLoop:o.musicLoop!==false,size:Math.min(1.45,Math.max(.65,+o.size||1)),lift:Math.max(0,Math.min(.4,+o.lift||0)),dim:Math.max(0,Math.min(.65,+o.dim||0)),italic:o.italic===true,badge:o.badge===true,tint:/^#[a-f0-9]{6}$/i.test(o.tint)?o.tint:'#bdefff',title:str(o.title,70)||'새 프로젝트',brand:str(o.brand,28)||'미지각',color:/^#[a-f0-9]{6}$/i.test(o.color)?o.color:'#ffab52',voice:str(o.voice),speed:Math.min(1.5,Math.max(.6,+o.speed||1)),pitch:Math.min(1.4,Math.max(.7,+o.pitch||1)),audio:o.audio!==false,images:{},scenes:a.map((c,i)=>{
  let img=c.image||o.images?.[c.photo]
  let line=str(c.caption,300)
  const duration=Math.max(0,+c.duration||0),start=Math.min(Math.max(0,+c.start||0),Math.max(0,duration-.1))
@@ -55,7 +55,7 @@ pics.onchange=async()=>{
 async function draw(c,item,vert,hd,num,overlay=false){
  const q=p;await ensureCaptionFont(q);const src=item.type===6&&item.clip?cacheImg:item.image,im=!overlay&&src&&[1,5,6].includes(item.type)?await loadImg(src):null
  const W=vert?1080:1920,H=vert?1920:1080,A=q.color,G='#b3b7c0',F='#faf9f6',M=vert?72:108,B=W-2*M
- c.width=hd?W:W*2/3;c.height=hd?H:H*2/3
+ const scale=hd?1:running?2/3:previewScale(q);c.width=Math.round(W*scale);c.height=Math.round(H*scale)
  const g=c.getContext('2d');g.scale(c.width/W,c.height/H);g.textBaseline='middle'
  function rect(x,y,w,h,col){g.fillStyle=col;g.fillRect(x,y,w,h)}
  function label(txt,x,y,size,color=F,max=B,lines=1,align='left'){
@@ -113,7 +113,7 @@ async function draw(c,item,vert,hd,num,overlay=false){
  label(item.caption,W/2,vert?1580:955,vert?54:44,F,vert?850:1650,vert?4:3,'center')
 }
 async function preview(frame=false){
- if(!p)return;
+ if(!p)return;updatePreviewMode();
  if(!frame&&canLivePreview(scene())){clearTimeout(clipTimer);clearTimeout(motionTimer);clipIndex++;await showLivePreview();return}
  if(!frame){hideLivePreview();
   clearTimeout(clipTimer);clearTimeout(motionTimer);clipIndex++;motionStarted=Date.now()-scenePlaybackOffset()*1000;
@@ -122,7 +122,7 @@ async function preview(frame=false){
  }
  let n=++serial,c=document.createElement('canvas')
  try{await draw(c,previewScene(scene()),tab===3,false,s);if(n!==serial)return
- let v=$('screenView');v.width=c.width;v.height=c.height;v.getContext('2d').drawImage(c,0,0);if(playing&&!scene().clip&&scene().motion!=='none'&&scene().image){clearTimeout(motionTimer);motionTimer=setTimeout(()=>{if(playing&&p)preview(true)},90)}}catch(e){toast(e.message)}
+ let v=$('screenView');v.width=c.width;v.height=c.height;v.getContext('2d').drawImage(c,0,0);if(playing&&!scene().clip&&scene().motion!=='none'&&scene().image){clearTimeout(motionTimer);motionTimer=setTimeout(()=>{if(playing&&p)preview(true)},p.previewQuality==='high'?34:p.previewQuality==='balanced'?50:90)}}catch(e){toast(e.message)}
 }
 function field(k,name,obj='scene()',kind='text'){
  let v=(obj==='p'?p:scene())[k],evt=' oninput="'+obj+'.'+k+'='+(typeof v==='number'?'+':'')+'this.value;change()"'
@@ -158,7 +158,7 @@ function refresh(){
  }else if(tab===3){
   ui='<h3>세로 영상에 넣을 장면</h3><div class="row"><button onclick="allShort(true)">전체 선택</button><button onclick="allShort(false)">선택 해제</button></div>'+p.scenes.map((x,i)=>'<div class="row"><input type="checkbox" style="flex:none" '+(x.short?'checked':'')+' onchange="p.scenes['+i+'].short=this.checked;change()"><button style="text-align:left" onclick="s='+i+';refresh()">'+(i+1)+'　'+esc(x.title||x.caption||types[x.type])+'</button></div>').join('')+'<button class="primary" onclick="output()">세로 MP4 내보내기</button>'
  }else if(tab===5)ui=assetsUI();else if(tab===6)ui=musicUI()+sceneSoundUI(x);else if(tab===7)ui=productionUI();else if(tab===8)ui=uploadUI();else ui=projectExtras()+field('title','프로젝트 이름','p')+'<p class="dim">JSON은 대본과 사진을 담습니다. 다른 기기에서 계속 편집하려면 영상과 음성까지 포함하는 ZIP 전체 백업을 이용하세요. 앱 삭제 전에 반드시 백업하세요.</p><div class="row"><button onclick="phone.exportFile(packed())">파일로 백업</button><button onclick="persist();start({...p,title:p.title+\' 복사본\'})">복사본 만들기</button></div>'
- panel.innerHTML=ui;updateTimeline();if(tab===2)drawWave()
+ panel.innerHTML=ui;$('previewQuality').value=p.previewQuality;updatePreviewMode();updateTimeline();if(tab===2)drawWave()
 }
 function allShort(v){p.scenes.forEach(x=>x.short=v);change();refresh()}
 function edit(n){

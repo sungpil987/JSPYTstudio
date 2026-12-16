@@ -20,7 +20,7 @@ public class Smoke extends Instrumentation {
  public void onStart(){
   Bundle b=new Bundle();
   try{
-   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.doc32","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.doc33","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
    runOnMainSync(()->page=(WebView)((ViewGroup)((ViewGroup)act.findViewById(android.R.id.content)).getChildAt(0)).getChildAt(0));
    waitFor("typeof toggleFullscreen==='function' && typeof applyFont==='function' && !!window.Phone");
    eval("start({audio:false,scenes:[{type:6,blank:true,seconds:4,caption:'첫 장면'},{type:6,blank:true,seconds:4,caption:'둘째'}]});togglePlay()");waitFor("+document.getElementById('seek').value>=1");eval("stopPlay();scrubTo(5.2)");waitFor("s===1 && Math.abs(scenePlaybackOffset()-1.2)<.15 && timeLabel.textContent.startsWith('00:05')");eval("toggleFullscreen(true)");waitFor("document.body.classList.contains('preview-full')");eval("goBack()");waitFor("!document.body.classList.contains('preview-full')");eval("scrubTo(3.8);togglePlay()");waitFor("s===1 && playing");eval("stopPlay();updateTimeline()");b.putString("player","PASS");
@@ -44,7 +44,7 @@ public class Smoke extends Instrumentation {
    waitFor("!endMic.disabled");Thread.sleep(1150);eval("phone.endRecord()");
    waitFor("!micItem && scene().audioId.length>0");waitFor("JSON.parse(phone.peaks(scene().audioId)).length===96");eval("scene().voiceStart=.1;scene().voiceEnd=.8;scene().voiceGain=.7;scene().fxId=scene().audioId;scene().fxVolume=.1;scene().fxOffset=.1;change();refresh()");
    eval("scene().clip='"+id+"';scene().seconds=2;scene().start=0;scene().duration=2;scene().blank=false;scene().clipLength=1;scene().repeat=true;p.scenes[1].image='';p.scenes[1].seconds=1;window.confirm=()=>true;fillBackground();refresh()");
-   waitFor("p.scenes[1].follow");waitFor("cacheImg.length>1000");eval("p.audio=false;scene().seconds=5;selectScene(0);togglePlay()");waitFor("liveActive && phone.livePlaying()");eval("stopPlay();preview();scene().seconds=2;change();refresh()");waitFor("!phone.livePlaying()");b.putString("live_preview","PASS");
+   waitFor("p.scenes[1].follow");waitFor("cacheImg.length>1000");eval("p.audio=false;scene().seconds=5;selectScene(0);togglePlay()");waitFor("liveActive && phone.livePlaying()");eval("setPreviewQuality('low')");waitFor("p.previewQuality==='low' && phone.livePlaying() && phone.liveRenderEdge()>0 && phone.liveRenderEdge()<=640");eval("setPreviewQuality('high')");waitFor("p.previewQuality==='high' && phone.livePlaying()");eval("stopPlay();scrubTo(.6);togglePlay()");waitFor("phone.livePlaying() && scenePlaybackOffset()>=.6");eval("stopPlay();preview();scene().seconds=2;change();refresh()");waitFor("!phone.livePlaying()");b.putString("live_preview","PASS");
    eval("output();begin(false)");
    waitFor("!running && desc.textContent.startsWith('Movies/')");
    b.putString("recorded",eval("desc.textContent"));

@@ -113,6 +113,8 @@ public class Studio extends Activity {
   @JavascriptInterface public void startLive(String spec,String overlay){runOnUiThread(()->{if(!dead)live.start(spec,overlay);});}
   @JavascriptInterface public void liveBounds(String spec){runOnUiThread(()->{if(!dead)live.bounds(spec);});}
   @JavascriptInterface public void stopLive(){runOnUiThread(()->{if(live!=null)live.stop();});}
+  @JavascriptInterface public void syncLive(int token,float offset){runOnUiThread(()->{if(!dead)live.sync(token,offset);});}
+  @JavascriptInterface public int liveRenderEdge(){return live==null?0:live.renderEdge;}
   @JavascriptInterface public boolean livePlaying(){return live!=null&&live.isPlaying;}
   @JavascriptInterface public void pickVideos(){runOnUiThread(()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("video/*").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),34));}
   @JavascriptInterface public void pickNarration(String plan){runOnUiThread(()->{if(busy||bundleBusy){js("narrationResult([], '다른 작업 처리 중')");return;}narrationPlan=plan;startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE),33);});}
@@ -127,13 +129,13 @@ public class Studio extends Activity {
   @JavascriptInterface public void pickVideo(){
    runOnUiThread(()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("video/*").addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),10));
   }
-  @JavascriptInterface public void thumb(String id,float start,float elapsed,float clipLength,int seq,boolean repeat){
+  @JavascriptInterface public void thumb(String id,float start,float elapsed,float clipLength,int seq,boolean repeat,int edge){
    latest=seq;
    previews.execute(()->{
     if(latest!=seq||dead)return;
     try{
      if(!previewId.equals(id)){resetPreview();previewSource=new Footage(Studio.this,id);previewId=id;}
-     String url=previewSource.preview((long)(start*1000000),(long)(elapsed*1000000),(long)(clipLength*1000000),repeat);
+     String url=previewSource.preview((long)(start*1000000),(long)(elapsed*1000000),(long)(clipLength*1000000),repeat,edge);
      if(seq==latest)js("clipFrame("+seq+",'"+url+"')");
     }catch(Exception e){resetPreview();js("clipFrame("+seq+",'')");}
    });
