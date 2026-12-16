@@ -16,3 +16,6 @@ Build: JDK17, Android SDK 35, Build Tools 35.0.0, bash build.sh. Actions APK 아
 
 ## 2.1 motion update
 Legacy baseball/hip-hop samples and photo generator removed. Choose 15/20/30fps, documentary photo zoom and horizontal pan with fixed captions, fade-in or dissolve from the previous final frame (no overlap), and optional clip looping. Motion preview is approximate; transitions apply on export. Long renders may be slow. New separate doc21 package. JSON media references are still not portable.
+
+### Audio tracks
+Narration waveform, trim start/end and gain; global looping music plus per-scene looping music and one-shot sound effect with offset and independent volume. Output mixes tracks; preview listens to individual sources, not the full mix. On imported/recorded PCM audio, waveform displays sampled peak levels. Gain above 1 is applied at export, not MediaPlayer preview.

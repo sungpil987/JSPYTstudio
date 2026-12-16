@@ -105,10 +105,10 @@ function requestThumb(a){
  phone.thumb(a.clip,a.start,playing?(Date.now()-clipTime)/1000:0,safeVideoLength(a),++clipIndex,a.repeat)
 }
 function recordUI(x){
- return '<div class="card"><b>내 목소리'+(x.take?' · '+takeLength(x).toFixed(1)+'초':'')+'</b><p>'+esc(x.say||x.caption||'먼저 장면에서 자막을 입력하세요.')+'</p><div class="row"><button style="background:#ff7366;color:#191419" onclick="recordNow()">'+(x.take?'다시 녹음':'● 녹음')+'</button>'+(x.take?'<button onclick="hear()">▶ 듣기</button><button onclick="dropTake()">삭제</button>':'')+'</div><small>녹음이 있으면 이 장면은 내 목소리로 저장돼요.</small></div>'
+ return '<div class="card"><b>내 목소리'+(x.audioId?' · '+x.audioSeconds.toFixed(1)+'초':x.take?' · '+takeLength(x).toFixed(1)+'초':'')+'</b><p>'+esc(x.say||x.caption||'먼저 장면에서 자막을 입력하세요.')+'</p><div class="row"><button style="background:#ff7366;color:#191419" onclick="recordNow()">'+(x.take||x.audioId?'다시 녹음':'● 녹음')+'</button>'+(x.take?'<button onclick="hear()">▶ 듣기</button><button onclick="dropTake()">삭제</button>':'')+'</div><small>녹음이 있으면 이 장면은 내 목소리로 저장돼요.</small></div>'
 }
 function takeLength(a){return Math.max(0,(a.take.length*.75-44)/32000)}
-function seconds(a){return Math.max(1,a.seconds,a.audioId?a.audioSeconds+.25:a.take?takeLength(a)+.25:p.audio?(a.say||a.caption).length/5/p.speed:0)}
+function seconds(a){return Math.max(1,a.seconds,a.audioId?voiceDuration(a)+.25:a.take?takeLength(a)+.25:p.audio?(a.say||a.caption).length/5/p.speed:0)}
 function dropTake(){if(confirm('이 장면의 녹음을 지울까요?')){scene().take='';change();refresh()}}
 function recordNow(){
  stopPlay();micItem=scene();micScript.textContent=micItem.say||micItem.caption;micStatus.textContent='마이크 준비 중';endMic.disabled=true;micBox.showModal();phone.record()
@@ -122,7 +122,7 @@ function micStarted(){
 function micEnd(data,msg){
  clearInterval(micTimer);micBox.close()
  if(data&&micItem&&p&&p.scenes.includes(micItem)){
-  let id=phone.storeAudio(data);if(!id){msg='녹음 저장 실패'}else{Object.assign(micItem,{take:'',audioId:id,audioName:'직접 녹음',audioSeconds:Math.max(0,(data.length*.75-44)/32000)});change();persist();refresh();msg='내 목소리 저장 완료'}
+  let id=phone.storeAudio(data);if(!id){msg='녹음 저장 실패'}else{Object.assign(micItem,{take:'',voiceStart:0,voiceEnd:0,audioId:id,audioName:'직접 녹음',audioSeconds:Math.max(0,(data.length*.75-44)/32000)});change();persist();refresh();msg='내 목소리 저장 완료'}
  }
  micItem=null;toast(msg)
 }

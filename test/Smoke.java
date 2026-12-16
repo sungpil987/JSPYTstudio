@@ -38,7 +38,7 @@ public class Smoke extends Instrumentation {
    }
    eval("renderBox.close();goHome();start({title:'Recording test',audio:false,fps:15,scenes:[{type:6,blank:true,caption:'녹음',seconds:1},{type:6,blank:true,caption:'다음',seconds:1}]});tab=2;refresh();recordNow()");
    waitFor("!endMic.disabled");Thread.sleep(1150);eval("phone.endRecord()");
-   waitFor("!micItem && scene().audioId.length>0");
+   waitFor("!micItem && scene().audioId.length>0");waitFor("JSON.parse(phone.peaks(scene().audioId)).length===96");eval("scene().voiceStart=.1;scene().voiceEnd=.8;scene().voiceGain=.7;scene().fxId=scene().audioId;scene().fxVolume=.1;scene().fxOffset=.1;change();refresh()");
    eval("scene().clip='"+id+"';scene().seconds=2;scene().start=0;scene().duration=2;scene().blank=false;scene().clipLength=1;scene().repeat=true;p.scenes[1].image='';p.scenes[1].seconds=1;window.confirm=()=>true;fillBackground();refresh()");
    waitFor("p.scenes[1].follow");waitFor("cacheImg.length>1000");
    eval("output();begin(false)");

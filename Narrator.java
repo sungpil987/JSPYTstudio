@@ -48,6 +48,7 @@ final class Narrator {
   try(FileOutputStream out=new FileOutputStream(f)){out.write(bytes);}
  }
  synchronized void playFile(File f)throws Exception{stopPlayer();try{player=new MediaPlayer();player.setDataSource(f.getPath());player.prepare();player.start();}catch(Exception e){stopPlayer();throw e;}}
+ synchronized void playPart(File f,float start,float end,float gain)throws Exception{playFile(f);MediaPlayer active=player;active.setVolume(Math.min(1,Math.max(0,gain)),Math.min(1,Math.max(0,gain)));int at=(int)(Math.max(0,start)*1000);active.seekTo(Math.min(at,Math.max(0,active.getDuration()-1)));if(end>start)new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{synchronized(Narrator.this){if(player==active)stopPlayer();}},(long)((end-start)*1000));}
  synchronized void play(String data){
   stopPlayer();
   try{

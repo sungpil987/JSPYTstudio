@@ -14,7 +14,8 @@ final class Movie {
  static int le(RandomAccessFile f)throws Exception{return Integer.reverseBytes(f.readInt());}
  static int word(RandomAccessFile f)throws Exception{return Short.reverseBytes(f.readShort())&65535;}
  // Normalize each TTS utterance separately, then pad for reading time.
- static void append(File wav, DataOutputStream out,int ticks)throws Exception{
+ static void append(File wav,DataOutputStream out,int ticks)throws Exception{append(wav,out,ticks,0,0,1);}
+ static void append(File wav, DataOutputStream out,int ticks,double start,double end,double gain)throws Exception{
   int count=0;
   if(wav!=null)try(RandomAccessFile f=new RandomAccessFile(wav,"r")){
    if(f.readInt()!=0x52494646)throw new IOException("WAV 형식이 아닙니다");
@@ -30,11 +31,11 @@ final class Movie {
      ShortBuffer b=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer();
      int samples=b.limit()/ch;
      if(samples==0)break;
-     count=(int)((long)samples*RATE/sr);
+     int first=(int)Math.max(0,Math.min(samples-1,start*sr)),last=end>0?(int)Math.max(first+1,Math.min(samples,end*sr)):samples;count=Math.max(1,(int)((long)(last-first)*RATE/sr));gain=Math.max(0,Math.min(2,gain));
      for(int i=0;i<count;i++){
-      double x=(double)i*sr/RATE;int j=(int)x;
-      int a=b.get(j*ch),z=b.get(Math.min(samples-1,j+1)*ch);
-      out.writeShort(Short.reverseBytes((short)(a+(z-a)*(x-j))));
+      double x=Math.min(last-1,first+(double)i*sr/RATE);int j=(int)x;
+      int a=b.get(j*ch),z=b.get(Math.min(last-1,j+1)*ch);
+      out.writeShort(Short.reverseBytes((short)Math.max(-32768,Math.min(32767,(a+(z-a)*(x-j))*gain))));
      }
      break;
     }
@@ -45,12 +46,14 @@ final class Movie {
   int total=Math.max(ticks*4800,((count+6000+4799)/4800)*4800);
   out.write(new byte[2*(total-count)]);
  }
+ static String peaks(File file)throws Exception{org.json.JSONArray a=new org.json.JSONArray();try(RandomAccessFile f=new RandomAccessFile(file,"r")){long samples=(f.length()-44)/2;if(samples<=0)return "[]";for(int i=0;i<96;i++){long start=samples*i/96,end=samples*(i+1)/96;int peak=0;for(long k=start;k<end;k+=Math.max(1,(end-start)/256)){f.seek(44+k*2);peak=Math.max(peak,Math.abs((int)Short.reverseBytes(f.readShort())));}a.put(peak/32768.0);}}return a.toString();}
  interface Check {void run() throws Exception;}
- static void mix(File pcm,File wav,File temp,double volume,boolean loop,Check check)throws Exception{
+ static void mix(File pcm,File wav,File temp,double volume,boolean loop,Check check)throws Exception{mixRange(pcm,wav,temp,volume,loop,0,pcm.length(),check);}
+ static void mixRange(File pcm,File wav,File temp,double volume,boolean loop,long from,long to,Check check)throws Exception{
   try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(temp)))){append(wav,out,0);}
   volume=Math.max(0,Math.min(1,volume));
   try(RandomAccessFile voice=new RandomAccessFile(pcm,"rw");RandomAccessFile bg=new RandomAccessFile(temp,"r")){
-   long pos=0,n=voice.length();byte[] a=new byte[16384],b=new byte[16384];
+   long pos=Math.max(0,from),n=Math.min(to,voice.length());byte[] a=new byte[16384],b=new byte[16384];
    while(pos<n){check.run();voice.seek(pos);int len=(int)Math.min(a.length,n-pos);voice.readFully(a,0,len);Arrays.fill(b,(byte)0);int got=0;while(got<len){int k=bg.read(b,got,len-got);if(k<0){if(!loop)break;bg.seek(0);}else got+=k;}
     for(int i=0;i<len;i+=2){int v=(short)((a[i]&255)|(a[i+1]<<8)),s=(short)((b[i]&255)|(b[i+1]<<8));int z=(int)Math.max(-32768,Math.min(32767,v+s*volume));a[i]=(byte)z;a[i+1]=(byte)(z>>8);}voice.seek(pos);voice.write(a,0,len);pos+=len;
    }

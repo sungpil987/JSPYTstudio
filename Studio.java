@@ -105,6 +105,8 @@ public class Studio extends Activity {
  File audioFile(String id){if(id==null||!id.matches("[a-f0-9-]{36}"))throw new IllegalArgumentException("음성 ID 오류");File folder=new File(getFilesDir(),"audio");folder.mkdirs();return new File(folder,id+".wav");}
  public class Bridge {
   @JavascriptInterface public String storeAudio(String data){try{if(data.length()>28000000)return "";byte[] bytes=Base64.decode(data,Base64.DEFAULT);if(bytes.length<44||bytes.length>20000000||bytes[0]!='R'||bytes[1]!='I'||bytes[8]!='W')return "";String id=UUID.randomUUID().toString();try(FileOutputStream out=new FileOutputStream(audioFile(id))){out.write(bytes);}return id;}catch(Exception e){return "";}}
+  @JavascriptInterface public String peaks(String id){try{return Movie.peaks(audioFile(id));}catch(Exception e){return "[]";}}
+  @JavascriptInterface public void listenPart(String id,float start,float end,float gain){stop();try{mic.playPart(audioFile(id),start,end,gain);}catch(Exception e){js("toast('음성 파일을 다시 연결하세요')");}}
   @JavascriptInterface public void listenFile(String id){stop();try{mic.playFile(audioFile(id));}catch(Exception e){js("toast('음성 파일을 다시 연결하세요')");}}
   @JavascriptInterface public void copyText(String text){runOnUiThread(()->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("JSPYT",text));js("toast('복사했어요')");});}
   @JavascriptInterface public void exportText(String data,String name,String mime){backup=data;runOnUiThread(()->startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType(mime).addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,name),8));}
@@ -178,10 +180,11 @@ public class Studio extends Activity {
      check();if(!spoken)throw new IOException("더빙 오류. 다른 음성을 선택하세요");
     }
     File pcm=new File(dir,"audio");
-    try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(pcm,true)))){Movie.append(wav,out,Math.min(600,Math.max(5,ticks)));}
+    try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(pcm,true)))){Movie.append(wav,out,Math.min(600,Math.max(5,ticks)),current.optDouble("voiceStart",0),current.optDouble("voiceEnd",0),current.optDouble("voiceGain",1));}
     ends.add((int)(pcm.length()/9600));js("sceneTiming("+i+","+(ends.get(i)*.2)+")");check();
     if(!last){js("sendFrame("+(i+1)+")");return;}
     JSONObject mix=clips.get(0);String music=mix.optString("musicId");if(!music.isEmpty()){File bg=audioFile(music);if(!bg.isFile())throw new IOException("배경음악 다시 연결");Movie.mix(pcm,bg,new File(dir,"music.pcm"),mix.optDouble("musicVolume",.12),mix.optBoolean("musicLoop",true),()->check());}
+    for(int k=0;k<clips.size();k++){JSONObject sp=clips.get(k);long from=k==0?0:ends.get(k-1)*9600L,to=ends.get(k)*9600L;for(String track:new String[]{"bg","fx"}){String id=sp.optString(track+"Id");if(!id.isEmpty()){File a=audioFile(id);if(!a.isFile())throw new IOException("장면 "+(k+1)+" 오디오 다시 연결");long offset=track.equals("fx")?(long)(Math.max(0,sp.optDouble("fxOffset",0))*24000)*2:0;if(from+offset<to)Movie.mixRange(pcm,a,new File(dir,"music.pcm"),sp.optDouble(track+"Volume",.12),track.equals("bg"),from+offset,to,()->check());}}}
     int[] lastPct={-1};Movie.render(Studio.this,clips,dir,width,height,ends,sound,fps,p->{check();if(lastPct[0]!=p){lastPct[0]=p;js("encoding("+p+")");}});
     check();done(Movie.publish(Studio.this,dir));
    }catch(Exception e){done(cancel?"취소했어요":"출력 실패 · "+e.toString());}});
