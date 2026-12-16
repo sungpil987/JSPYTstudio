@@ -124,7 +124,7 @@ async function preview(frame=false){
  if(!frame){
   clearTimeout(clipTimer);clipIndex++
   let a=scene(),k=a.type===6&&a.clip?a.clip+'-'+a.start:''
-  if(cacheKey!==k||playing){cacheImg='';cacheKey=k;clipTime=Date.now();if(k)requestThumb(a);else phone.releaseClip()}
+  if(cacheKey!==k||playing||(k&&!cacheImg)){cacheImg='';cacheKey=k;clipTime=Date.now();if(k)requestThumb(a);else phone.releaseClip()}
  }
  let n=++serial,c=document.createElement('canvas')
  try{await draw(c,scene(),tab===3,false,s);if(n!==serial)return

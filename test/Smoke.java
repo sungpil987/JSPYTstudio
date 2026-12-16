@@ -39,7 +39,7 @@ public class Smoke extends Instrumentation {
    waitFor("!endMic.disabled");Thread.sleep(1150);eval("phone.endRecord()");
    waitFor("!micItem && scene().take.length>1000");
    eval("scene().clip='"+id+"';scene().seconds=2;scene().start=3.1;scene().duration=12;p.scenes[1].image='';p.scenes[1].seconds=1;window.confirm=()=>true;fillBackground();refresh()");
-   waitFor("cacheImg.length>1000 && p.scenes[1].follow");
+   waitFor("p.scenes[1].follow");waitFor("cacheImg.length>1000");
    eval("output();begin(false)");
    waitFor("!running && desc.textContent.startsWith('Movies/')");
    b.putString("recorded",eval("desc.textContent"));b.putString("verification","PASS");finish(-1,b);
