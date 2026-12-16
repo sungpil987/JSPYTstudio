@@ -25,7 +25,7 @@ public class Studio extends Activity {
   super.onRequestPermissionsResult(code,perms,results);
   if(code==12)js("permissionDone("+(results.length>0&&results[0]==0)+")");
  }
- WebView web; volatile TextToSpeech tts;volatile boolean ready,cancel,dead,busy;
+ WebView web; android.widget.FrameLayout root; LivePreview live; volatile TextToSpeech tts;volatile boolean ready,cancel,dead,busy;
  ExecutorService jobs=Executors.newSingleThreadExecutor(); File dir;
  ValueCallback<Uri[]> chooser; String backup,bundleData,narrationPlan;volatile boolean bundleBusy;
  volatile String waiting="";volatile CountDownLatch latch;volatile boolean spoken;
@@ -50,7 +50,7 @@ public class Studio extends Activity {
     startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(multi?"image/*":"*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,multi),7);return true;
    }
   });
-  setContentView(web);immersive();web.requestApplyInsets();web.addJavascriptInterface(new Bridge(),"Phone");web.loadUrl("file:///android_asset/index.html");
+  root=new android.widget.FrameLayout(this);root.addView(web,new android.widget.FrameLayout.LayoutParams(-1,-1));live=new LivePreview(this,root);setContentView(root);immersive();web.requestApplyInsets();web.addJavascriptInterface(new Bridge(),"Phone");web.loadUrl("file:///android_asset/index.html");
   tts=new TextToSpeech(this,status->runOnUiThread(()->{
    if(dead||status!=TextToSpeech.SUCCESS||tts==null)return;
    tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){
@@ -109,6 +109,11 @@ public class Studio extends Activity {
  File project(String key){if(!key.matches("[0-9]{10,16}"))throw new IllegalArgumentException();return new File(getFilesDir(),key+".json");}
  File audioFile(String id){if(id==null||!id.matches("[a-f0-9-]{36}"))throw new IllegalArgumentException("음성 ID 오류");File folder=new File(getFilesDir(),"audio");folder.mkdirs();return new File(folder,id+".wav");}
  public class Bridge {
+  @JavascriptInterface public boolean supportsRate(int w,int h,int fps){return Movie.supportsRate(w,h,fps);}
+  @JavascriptInterface public void startLive(String spec,String overlay){runOnUiThread(()->{if(!dead)live.start(spec,overlay);});}
+  @JavascriptInterface public void liveBounds(String spec){runOnUiThread(()->{if(!dead)live.bounds(spec);});}
+  @JavascriptInterface public void stopLive(){runOnUiThread(()->{if(live!=null)live.stop();});}
+  @JavascriptInterface public boolean livePlaying(){return live!=null&&live.isPlaying;}
   @JavascriptInterface public void pickVideos(){runOnUiThread(()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("video/*").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),34));}
   @JavascriptInterface public void pickNarration(String plan){runOnUiThread(()->{if(busy||bundleBusy){js("narrationResult([], '다른 작업 처리 중')");return;}narrationPlan=plan;startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE),33);});}
   @JavascriptInterface public void saveBundle(String data){runOnUiThread(()->{if(busy||bundleBusy){js("toast('다른 작업 처리 중')");return;}bundleData=data;startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"JSPYT_"+System.currentTimeMillis()+".zip"),31);});}
@@ -167,7 +172,7 @@ public class Studio extends Activity {
   @JavascriptInterface public void stop(){mic.stopPlayer();if(tts!=null)tts.stop();}
   @JavascriptInterface public void abort(){cancel=true;stop();if(latch!=null)latch.countDown();}
   @JavascriptInterface public void begin(int w,int h,boolean audio,boolean ai,String voice,float speed,float pitch,int frameRate){
-   if(busy||bundleBusy){js("finished('다른 파일 작업 중입니다')");return;}fps=frameRate==15||frameRate==20?frameRate:30;busy=true;cancel=false;ends.clear();clips.clear();width=w;height=h;sound=audio;stop();
+   if(busy||bundleBusy){js("finished('다른 파일 작업 중입니다')");return;}fps=frameRate==15||frameRate==20||frameRate==60?frameRate:30;busy=true;cancel=false;ends.clear();clips.clear();width=w;height=h;sound=audio;stop();
    runOnUiThread(()->web.setKeepScreenOn(true));
    jobs.execute(()->{try{clear();if(ai)configure(voice,speed,pitch);js("sendFrame(0)");}catch(Exception e){done(e.getMessage());}});
   }
@@ -203,6 +208,6 @@ public class Studio extends Activity {
  void immersive(){if(Build.VERSION.SDK_INT>=30){WindowInsetsController c=getWindow().getInsetsController();if(c!=null){c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);c.hide(WindowInsets.Type.systemBars());}}else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);}
  public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus)immersive();}
  public void onBackPressed(){js("goBack()");}
- protected void onPause(){mic.finish();mic.stopPlayer();js("stopPlay();persist()");super.onPause();}
- protected void onDestroy(){dead=true;mic.finish();previews.execute(this::resetPreview);previews.shutdown();new Bridge().abort();if(tts!=null)tts.shutdown();jobs.shutdownNow();web.destroy();super.onDestroy();}
+ protected void onPause(){if(live!=null)live.stop();mic.finish();mic.stopPlayer();js("stopPlay();persist()");super.onPause();}
+ protected void onDestroy(){dead=true;if(live!=null)live.stop();mic.finish();previews.execute(this::resetPreview);previews.shutdown();new Bridge().abort();if(tts!=null)tts.shutdown();jobs.shutdownNow();web.destroy();super.onDestroy();}
 }

@@ -34,3 +34,7 @@ Project tab → ZIP 전체 백업, home → ZIP 프로젝트 복원. Archives in
 
 ## 3.1 playback and fonts
 Immersive Android layout with system bars hidden and cutout/keyboard insets, dedicated preview fullscreen toggle, continuously updating playback position, pause/resume and timeline scrubbing including in-scene video and photo movement. Imported voice resumes at its trimmed time; TTS preview after seeking uses an estimated text position, not exact audio alignment. Custom TTF/OTF/WOFF/WOFF2 (up to 8 MiB) is loaded using FontFace, saved inside project JSON and ZIP, applied to canvas preview and export. Korean glyph coverage depends on font. 3.1 installs separately (doc31); export ZIP from 3.0 and restore in 3.1 before removing old app.
+
+## 3.2 smooth video preview / 60fps
+- Native MediaPlayer + TextureView plays original video while preview is running, with a transparent canvas caption/gradient overlay and crop controls. Paused scrubbing uses the previous frame extractor. Short clip repeat uses seeks (a small seam is possible); unsupported video falls back to frame preview. Native preview can be disabled in the project FPS settings. Motion preview and TTS timing remain estimated. No network or interpolation.
+- 60fps H.264 export is available when the device advertises support for the selected size/rate. 60fps does not invent frames for 24/30fps source clips; render speed and codec compatibility depend on the device. 30fps is recommended for most documentaries. 3.2 installs separately (doc32); transfer current projects using ZIP backup/restore.

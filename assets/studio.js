@@ -12,7 +12,7 @@ function fromText(){
 function clean(o){
  const str=(v,n=160)=>typeof v==='string'?v.slice(0,n):''
  let a=o.scenes||[{}];if(!Array.isArray(a)||!a.length||a.length>400)throw Error('장면은 1~400개까지 가능해요')
- return {fontData:validFontData(o.fontData),fontName:str(o.fontName,160),fontWeight:[400,500,600,700,900].includes(+o.fontWeight)?+o.fontWeight:400,uploadTitle:str(o.uploadTitle,100),uploadDescription:str(o.uploadDescription,5000),hashtags:str(o.hashtags,500),thumbnailText:str(o.thumbnailText,120),thumbnailPrompt:str(o.thumbnailPrompt,1000),fps:[15,20,30].includes(+o.fps)?+o.fps:30,series:str(o.series,80),musicId:validAudio(o.musicId),musicName:str(o.musicName,120),musicVolume:Math.max(0,Math.min(1,Number.isFinite(+o.musicVolume)?+o.musicVolume:.12)),musicLoop:o.musicLoop!==false,size:Math.min(1.45,Math.max(.65,+o.size||1)),lift:Math.max(0,Math.min(.4,+o.lift||0)),dim:Math.max(0,Math.min(.65,+o.dim||0)),italic:o.italic===true,badge:o.badge===true,tint:/^#[a-f0-9]{6}$/i.test(o.tint)?o.tint:'#bdefff',title:str(o.title,70)||'새 프로젝트',brand:str(o.brand,28)||'미지각',color:/^#[a-f0-9]{6}$/i.test(o.color)?o.color:'#ffab52',voice:str(o.voice),speed:Math.min(1.5,Math.max(.6,+o.speed||1)),pitch:Math.min(1.4,Math.max(.7,+o.pitch||1)),audio:o.audio!==false,images:{},scenes:a.map((c,i)=>{
+ return {fontData:validFontData(o.fontData),fontName:str(o.fontName,160),fontWeight:[400,500,600,700,900].includes(+o.fontWeight)?+o.fontWeight:400,uploadTitle:str(o.uploadTitle,100),uploadDescription:str(o.uploadDescription,5000),hashtags:str(o.hashtags,500),thumbnailText:str(o.thumbnailText,120),thumbnailPrompt:str(o.thumbnailPrompt,1000),fps:[15,20,30,60].includes(+o.fps)?+o.fps:30,livePreview:o.livePreview!==false,series:str(o.series,80),musicId:validAudio(o.musicId),musicName:str(o.musicName,120),musicVolume:Math.max(0,Math.min(1,Number.isFinite(+o.musicVolume)?+o.musicVolume:.12)),musicLoop:o.musicLoop!==false,size:Math.min(1.45,Math.max(.65,+o.size||1)),lift:Math.max(0,Math.min(.4,+o.lift||0)),dim:Math.max(0,Math.min(.65,+o.dim||0)),italic:o.italic===true,badge:o.badge===true,tint:/^#[a-f0-9]{6}$/i.test(o.tint)?o.tint:'#bdefff',title:str(o.title,70)||'새 프로젝트',brand:str(o.brand,28)||'미지각',color:/^#[a-f0-9]{6}$/i.test(o.color)?o.color:'#ffab52',voice:str(o.voice),speed:Math.min(1.5,Math.max(.6,+o.speed||1)),pitch:Math.min(1.4,Math.max(.7,+o.pitch||1)),audio:o.audio!==false,images:{},scenes:a.map((c,i)=>{
  let img=c.image||o.images?.[c.photo]
  let line=str(c.caption,300)
  const duration=Math.max(0,+c.duration||0),start=Math.min(Math.max(0,+c.start||0),Math.max(0,duration-.1))
@@ -113,7 +113,9 @@ async function draw(c,item,vert,hd,num,overlay=false){
  label(item.caption,W/2,vert?1580:955,vert?54:44,F,vert?850:1650,vert?4:3,'center')
 }
 async function preview(frame=false){
- if(!frame){
+ if(!p)return;
+ if(!frame&&canLivePreview(scene())){clearTimeout(clipTimer);clearTimeout(motionTimer);clipIndex++;await showLivePreview();return}
+ if(!frame){hideLivePreview();
   clearTimeout(clipTimer);clearTimeout(motionTimer);clipIndex++;motionStarted=Date.now()-scenePlaybackOffset()*1000;
   let a=scene(),k=a.type===6&&a.clip?a.clip+'-'+a.start+'-'+a.clipLength:''
   if(cacheKey!==k||playing||k!=='' ){cacheImg='';cacheKey=k;clipTime=Date.now()-scenePlaybackOffset()*1000;if(k)requestThumb(a);else phone.releaseClip()}
@@ -176,7 +178,7 @@ function output(selected=null,vertical=null){
  desc.innerHTML=queue.length+'장면 · '+('직접 녹음 '+queue.filter(x=>x.take||x.audioId).length+'개 · 나머지 '+(p.audio?'AI':'무음'))+'<p class="dim">저장 중에는 앱을 열어 두세요. 재생은 예상 시간이며 출력 시 실제 음성 길이에 맞춰져요.</p>'
  meter.hidden=true;controls.innerHTML='<button onclick="renderBox.close()">닫기</button><button onclick="begin(false)">720p</button><button class="primary" onclick="begin(true)">1080p</button>';renderBox.showModal()
 }
-function begin(hd){resetTiming();renderProject=key;full=hd;running=true;meter.hidden=false;meter.value=0;phase.textContent='준비 중';desc.textContent='앱을 열어 두세요';controls.innerHTML='<button onclick="phone.abort()">취소</button>';let a=hd?1920:1280,b=hd?1080:720;phone.releaseClip();let ai=p.audio&&queue.some(x=>!x.take&&!x.audioId&&(x.say||x.caption).trim());phone.begin(ratio?b:a,ratio?a:b,ai||!!p.musicId||queue.some(x=>x.take||x.audioId||x.bgId||x.fxId),ai,p.voice,p.speed,p.pitch,p.fps)}
+function begin(hd){if(p.fps===60&&!phone.supportsRate(hd?(ratio?1080:1920):(ratio?720:1280),hd?(ratio?1920:1080):(ratio?1280:720),60)){toast('이 기기는 해당 해상도 60fps 출력을 지원하지 않아요. 720p 또는 30fps를 선택하세요.');return}hideLivePreview();resetTiming();renderProject=key;full=hd;running=true;meter.hidden=false;meter.value=0;phase.textContent='준비 중';desc.textContent='앱을 열어 두세요';controls.innerHTML='<button onclick="phone.abort()">취소</button>';let a=hd?1920:1280,b=hd?1080:720;phone.releaseClip();let ai=p.audio&&queue.some(x=>!x.take&&!x.audioId&&(x.say||x.caption).trim());phone.begin(ratio?b:a,ratio?a:b,ai||!!p.musicId||queue.some(x=>x.take||x.audioId||x.bgId||x.fxId),ai,p.voice,p.speed,p.pitch,p.fps)}
 async function sendFrame(i){
  try{phase.textContent='장면 준비 · '+(i+1)+' / '+queue.length;meter.value=i/queue.length*35
  let x=queue[i],c=document.createElement('canvas');let video=x.type===6&&!!x.clip,photo=x.type===6&&!video&&!!x.image&&x.motion!=='none',layer=video||photo;await draw(c,x,ratio,full,i,layer)

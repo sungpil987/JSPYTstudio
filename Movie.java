@@ -93,7 +93,7 @@ final class Movie {
  static class Track {
   MediaCodec c; int id=-1; boolean inputDone,done; MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
   Track(MediaFormat fmt)throws Exception{
-   c=MediaCodec.createEncoderByType(fmt.getString(MediaFormat.KEY_MIME));
+   String codec=new MediaCodecList(MediaCodecList.REGULAR_CODECS).findEncoderForFormat(fmt);c=codec==null?MediaCodec.createEncoderByType(fmt.getString(MediaFormat.KEY_MIME)):MediaCodec.createByCodecName(codec);
    try{c.configure(fmt,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);c.start();}catch(Exception e){c.release();throw e;}
   }
   boolean drain(MediaMuxer mux,boolean ready)throws Exception{
@@ -105,10 +105,11 @@ final class Movie {
    done=(info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0;c.releaseOutputBuffer(i,false);return true;
   }
  }
+ static boolean supportsRate(int w,int h,int fps){try{for(MediaCodecInfo info:new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()){if(!info.isEncoder())continue;try{MediaCodecInfo.CodecCapabilities cap=info.getCapabilitiesForType("video/avc");boolean color=false;for(int x:cap.colorFormats)if(x==MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible||x==MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar||x==MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar)color=true;if(color&&cap.getVideoCapabilities().areSizeAndRateSupported(w,h,fps))return true;}catch(Exception ignored){}}}catch(Exception ignored){}return false;}
  static void render(Context ctx,List<org.json.JSONObject> clips,File dir,int w,int h,List<Integer> ends,boolean sound,int fps,Progress progress)throws Exception{
   MediaFormat vf=MediaFormat.createVideoFormat("video/avc",w,h);
   vf.setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
-  vf.setInteger(MediaFormat.KEY_BIT_RATE,w*h>1000000?6500000:3500000);vf.setInteger(MediaFormat.KEY_FRAME_RATE,fps);
+  vf.setInteger(MediaFormat.KEY_BIT_RATE,fps==60?(w*h>1000000?11000000:6000000):(w*h>1000000?6500000:3500000));vf.setInteger(MediaFormat.KEY_FRAME_RATE,fps);
   vf.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,4);
   MediaFormat af=MediaFormat.createAudioFormat("audio/mp4a-latm",RATE,1);
   af.setInteger(MediaFormat.KEY_AAC_PROFILE,MediaCodecInfo.CodecProfileLevel.AACObjectLC);
