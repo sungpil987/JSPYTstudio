@@ -34,8 +34,8 @@ final class Footage implements AutoCloseable {
   if(b==null)throw new IOException("이 영상은 읽지 못했어요. H.264 MP4를 선택하세요");
   return b;
  }
- String preview(long start,long elapsed,long clipLength)throws IOException{
-  Bitmap b=get(start,elapsed,clipLength,true,800,800);
+ String preview(long start,long elapsed,long clipLength,boolean repeat)throws IOException{
+  Bitmap b=get(start,elapsed,clipLength,repeat,800,800);
   ByteArrayOutputStream out=new ByteArrayOutputStream();
   b.compress(Bitmap.CompressFormat.JPEG,85,out);b.recycle();
   return "data:image/jpeg;base64,"+Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP);
@@ -44,7 +44,7 @@ final class Footage implements AutoCloseable {
 
  static class Layer implements AutoCloseable{
   Footage footage;
-  Bitmap overlay,screen;
+  Bitmap overlay,screen,still;boolean repeat;String motion;float amount;
   Canvas canvas;
   Paint paint=new Paint(Paint.FILTER_BITMAP_FLAG);
   long start,clipLength;
@@ -55,17 +55,17 @@ final class Footage implements AutoCloseable {
    clipLength=(long)(spec.optDouble("clipLength",6)*1000000);
    x=(float)spec.optDouble("x",.5);y=(float)spec.optDouble("y",.5);zoom=(float)spec.optDouble("zoom",1);
    overlay=BitmapFactory.decodeFile(path.getPath());screen=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
-   canvas=new Canvas(screen);footage=new Footage(c,spec.getString("clip"));
+   canvas=new Canvas(screen);repeat=spec.optBoolean("repeat");motion=spec.optString("motion");amount=(float)Math.max(.03,Math.min(.35,spec.optDouble("motionAmount",.10)));if(spec.optBoolean("photo")){still=BitmapFactory.decodeFile(path.getPath().replace(".jpg",".photo"));if(still==null)throw new IOException("사진 읽기 실패");}else footage=new Footage(c,spec.getString("clip"));
   }
-  Bitmap composite(long elapsed)throws Exception{
+  Bitmap composite(long elapsed,long length)throws Exception{
    int w=screen.getWidth(),h=screen.getHeight();
-   Bitmap picture=footage.get(start,elapsed,clipLength,false,w,h);
-   float r=Math.max((float)w/picture.getWidth(),(float)h/picture.getHeight())*zoom;
-   float a=r*picture.getWidth(),b=r*picture.getHeight(),left=(w-a)*x,top=(h-b)*y;
+   Bitmap picture=still!=null?still:footage.get(start,elapsed,clipLength,repeat,w,h);float z=zoom,px=x;float t=Math.min(1f,(float)elapsed/Math.max(1,length));if(still!=null){if(motion.equals("in"))z*=1+amount*t;else if(motion.equals("out"))z*=1+amount*(1-t);else if(motion.equals("left")||motion.equals("right")){z*=1+amount;px=motion.equals("left")?t:1-t;}}z=Math.min(3.5f,z);
+   float r=Math.max((float)w/picture.getWidth(),(float)h/picture.getHeight())*z;
+   float a=r*picture.getWidth(),b=r*picture.getHeight(),left=(w-a)*px,top=(h-b)*y;
    dest.set(left,top,left+a,top+b);
-   canvas.drawColor(Color.BLACK);canvas.drawBitmap(picture,null,dest,paint);picture.recycle();
+   canvas.drawColor(Color.BLACK);canvas.drawBitmap(picture,null,dest,paint);if(still==null)picture.recycle();
    canvas.drawBitmap(overlay,0,0,paint);return screen;
   }
-  public void close(){footage.close();overlay.recycle();screen.recycle();}
+  public void close(){if(footage!=null)footage.close();if(still!=null)still.recycle();if(overlay!=null)overlay.recycle();if(screen!=null)screen.recycle();}
  }
 }

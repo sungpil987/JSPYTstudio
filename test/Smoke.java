@@ -20,14 +20,14 @@ public class Smoke extends Instrumentation {
  public void onStart(){
   Bundle b=new Bundle();
   try{
-   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.doc20","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.doc21","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
    runOnMainSync(()->page=(WebView)((ViewGroup)act.findViewById(android.R.id.content)).getChildAt(0));
    waitFor("typeof mijigakDemo==='function' && !!window.Phone");
    eval("mijigakDemo()");waitFor("p.scenes.length===11 && p.brand==='미지각'");eval("goHome()");
-   eval("demo(0);p.audio=false;queue=null;output();begin(false)");
+   eval("start({title:'Landscape test',audio:false,fps:30,scenes:[{type:6,blank:true,caption:'첫 장면',seconds:1},{type:6,blank:true,caption:'두 번째',seconds:1,transition:'dissolve'}]});output();begin(false)");
    waitFor("!running && desc.textContent.startsWith('Movies/')");
    b.putString("landscape",eval("desc.textContent"));waitFor("renderTimes.length===queue.length && srtText(true).includes(' --> ')");
-   eval("renderBox.close();goHome();demo(1);p.audio=false;tab=3;refresh();output();begin(true)");
+   eval("renderBox.close();goHome();start({title:'Vertical test',audio:false,fps:15,scenes:[{type:6,blank:true,caption:'세로 영상',seconds:1,short:true,transition:'fade'}]});tab=3;refresh();output();begin(true)");
    waitFor("!running && desc.textContent.startsWith('Movies/')");
    b.putString("vertical",eval("desc.textContent"));Context app=act.getApplicationContext();
    String id="00000000-0000-0000-0000-000000000001";
@@ -36,10 +36,10 @@ public class Smoke extends Instrumentation {
     if(!cr.moveToFirst())throw new Exception("No exported clip");
     app.getSharedPreferences("clips",0).edit().putString(id,ContentUris.withAppendedId(collection,cr.getLong(0)).toString()).commit();
    }
-   eval("renderBox.close();goHome();filmDemo();p.audio=false;tab=2;refresh();recordNow()");
+   eval("renderBox.close();goHome();start({title:'Recording test',audio:false,fps:15,scenes:[{type:6,blank:true,caption:'녹음',seconds:1},{type:6,blank:true,caption:'다음',seconds:1}]});tab=2;refresh();recordNow()");
    waitFor("!endMic.disabled");Thread.sleep(1150);eval("phone.endRecord()");
    waitFor("!micItem && scene().audioId.length>0");
-   eval("scene().clip='"+id+"';scene().seconds=2;scene().start=3.1;scene().duration=12;p.scenes[1].image='';p.scenes[1].seconds=1;window.confirm=()=>true;fillBackground();refresh()");
+   eval("scene().clip='"+id+"';scene().seconds=2;scene().start=0;scene().duration=2;scene().blank=false;scene().clipLength=1;scene().repeat=true;p.scenes[1].image='';p.scenes[1].seconds=1;window.confirm=()=>true;fillBackground();refresh()");
    waitFor("p.scenes[1].follow");waitFor("cacheImg.length>1000");
    eval("output();begin(false)");
    waitFor("!running && desc.textContent.startsWith('Movies/')");

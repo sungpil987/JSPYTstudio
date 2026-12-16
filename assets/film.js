@@ -1,10 +1,4 @@
 let micItem=null,micTimer=0,clipTimer,clipTime=0,clipIndex=0,cacheKey='',cacheImg='',pendingItem
-function filmDemo(){
- start({brand:'JOGIC',title:'Walkin',scenes:[
- {type:6,tag:'Denzel Curry',image:photos[1],caption:'한 곡 안에서 걸음이 달라지는 순간이 있어요.'},
- {type:6,tag:'Walkin',image:photos[1],zoom:1.45,y:.72,caption:'드럼을 따라가다 보면, 랩도 같이 속도를 내죠.'}
- ]})
-}
 function filmDraw(g,W,H,item,q,vert,im,overlay){
  if(!overlay){
   g.fillStyle='#15171a';g.fillRect(0,0,W,H)
@@ -68,7 +62,7 @@ function clampClipLength(x,v){
 }
 function clipControls(x){
  let maxStart=Math.max(0,x.duration-safeVideoLength(x)),maxLength=Math.max(.1,x.duration-x.start)
- return '<div class="card"><small>원본 '+x.duration.toFixed(1)+'초 · 선택 구간 재생 후 마지막 화면 유지</small>'+
+ return '<div class="card"><small>원본 '+x.duration.toFixed(1)+'초 · 선택 구간 재생 · 반복은 스타일 탭에서 설정</small>'+
  '<label>재생 시작　<span>'+x.start.toFixed(1)+'초</span></label><input type="range" min="0" max="'+maxStart.toFixed(1)+'" step=".1" value="'+x.start.toFixed(1)+'" oninput="clampClipStart(scene(),this.value);syncClipUI(this)">'+
  '<input type="number" aria-label="재생 시작 초" min="0" max="'+maxStart.toFixed(1)+'" step=".1" value="'+x.start.toFixed(1)+'" oninput="clampClipStart(scene(),this.value);syncClipUI(this)">'+
  '<label>재생 길이　<span>'+safeVideoLength(x).toFixed(1)+'초</span></label><input type="range" min=".1" max="'+maxLength.toFixed(1)+'" step=".1" value="'+safeVideoLength(x).toFixed(1)+'" oninput="clampClipLength(scene(),this.value);syncClipUI(this)">'+
@@ -108,7 +102,7 @@ function clipFrame(n,url){
 function requestThumb(a){
  clearTimeout(clipTimer)
  if(!a.clip||a.type!==6||running)return
- phone.thumb(a.clip,a.start,playing?(Date.now()-clipTime)/1000:0,safeVideoLength(a),++clipIndex)
+ phone.thumb(a.clip,a.start,playing?(Date.now()-clipTime)/1000:0,safeVideoLength(a),++clipIndex,a.repeat)
 }
 function recordUI(x){
  return '<div class="card"><b>내 목소리'+(x.take?' · '+takeLength(x).toFixed(1)+'초':'')+'</b><p>'+esc(x.say||x.caption||'먼저 장면에서 자막을 입력하세요.')+'</p><div class="row"><button style="background:#ff7366;color:#191419" onclick="recordNow()">'+(x.take?'다시 녹음':'● 녹음')+'</button>'+(x.take?'<button onclick="hear()">▶ 듣기</button><button onclick="dropTake()">삭제</button>':'')+'</div><small>녹음이 있으면 이 장면은 내 목소리로 저장돼요.</small></div>'

@@ -29,7 +29,7 @@ public class Studio extends Activity {
  ExecutorService jobs=Executors.newSingleThreadExecutor(); File dir;
  ValueCallback<Uri[]> chooser; String backup;
  volatile String waiting="";volatile CountDownLatch latch;volatile boolean spoken;
- ArrayList<Integer> ends=new ArrayList<>();int width,height;boolean sound;
+ ArrayList<Integer> ends=new ArrayList<>();int width,height,fps=30;boolean sound;
  void js(String s){runOnUiThread(()->{if(!dead)web.evaluateJavascript(s,null);});}
  public void onCreate(Bundle b){
   super.onCreate(b);dir=new File(getCacheDir(),"render");dir.mkdirs();clear();
@@ -111,13 +111,13 @@ public class Studio extends Activity {
   @JavascriptInterface public void pickVideo(){
    runOnUiThread(()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("video/*").addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),10));
   }
-  @JavascriptInterface public void thumb(String id,float start,float elapsed,float clipLength,int seq){
+  @JavascriptInterface public void thumb(String id,float start,float elapsed,float clipLength,int seq,boolean repeat){
    latest=seq;
    previews.execute(()->{
     if(latest!=seq||dead)return;
     try{
      if(!previewId.equals(id)){resetPreview();previewSource=new Footage(Studio.this,id);previewId=id;}
-     String url=previewSource.preview((long)(start*1000000),(long)(elapsed*1000000),(long)(clipLength*1000000));
+     String url=previewSource.preview((long)(start*1000000),(long)(elapsed*1000000),(long)(clipLength*1000000),repeat);
      if(seq==latest)js("clipFrame("+seq+",'"+url+"')");
     }catch(Exception e){resetPreview();js("clipFrame("+seq+",'')");}
    });
@@ -154,12 +154,12 @@ public class Studio extends Activity {
   }
   @JavascriptInterface public void stop(){mic.stopPlayer();if(tts!=null)tts.stop();}
   @JavascriptInterface public void abort(){cancel=true;stop();if(latch!=null)latch.countDown();}
-  @JavascriptInterface public void begin(int w,int h,boolean audio,boolean ai,String voice,float speed,float pitch){
-   if(busy)return;busy=true;cancel=false;ends.clear();clips.clear();width=w;height=h;sound=audio;stop();
+  @JavascriptInterface public void begin(int w,int h,boolean audio,boolean ai,String voice,float speed,float pitch,int frameRate){
+   if(busy)return;fps=frameRate==15||frameRate==20?frameRate:30;busy=true;cancel=false;ends.clear();clips.clear();width=w;height=h;sound=audio;stop();
    runOnUiThread(()->web.setKeepScreenOn(true));
    jobs.execute(()->{try{clear();if(ai)configure(voice,speed,pitch);js("sendFrame(0)");}catch(Exception e){done(e.getMessage());}});
   }
-  @JavascriptInterface public void frame(String jpg,String text,int ticks,boolean last,String take,String spec){
+  @JavascriptInterface public void frame(String jpg,String text,int ticks,boolean last,String take,String spec,String photo){
    if(!busy)return;
    jobs.execute(()->{try{
     check();int i=ends.size();JSONObject current=new JSONObject(spec);
@@ -168,7 +168,7 @@ public class Studio extends Activity {
      current.put("start",Math.min(Math.max(0,(clips.get(i-1).optDouble("start",0)+seconds)),Math.max(0,current.optDouble("duration",1)-current.optDouble("clipLength",1))));
     }
     clips.add(current);
-    try(OutputStream o=new FileOutputStream(new File(dir,i+".jpg"))){o.write(Base64.decode(jpg,Base64.DEFAULT));}
+    try(OutputStream o=new FileOutputStream(new File(dir,i+".jpg"))){o.write(Base64.decode(jpg,Base64.DEFAULT));}if(current.optBoolean("photo")){try(OutputStream o=new FileOutputStream(new File(dir,i+".photo"))){o.write(Base64.decode(photo,Base64.DEFAULT));}}
     File wav=null;
     if(!current.optString("audioId").isEmpty()){wav=audioFile(current.optString("audioId"));if(!wav.isFile())throw new IOException("음성 파일 다시 연결 · 장면 "+(i+1));}
     else if(!take.isEmpty()){wav=new File(dir,"take.wav");Narrator.write(wav,take);}
@@ -182,7 +182,7 @@ public class Studio extends Activity {
     ends.add((int)(pcm.length()/9600));js("sceneTiming("+i+","+(ends.get(i)*.2)+")");check();
     if(!last){js("sendFrame("+(i+1)+")");return;}
     JSONObject mix=clips.get(0);String music=mix.optString("musicId");if(!music.isEmpty()){File bg=audioFile(music);if(!bg.isFile())throw new IOException("배경음악 다시 연결");Movie.mix(pcm,bg,new File(dir,"music.pcm"),mix.optDouble("musicVolume",.12),mix.optBoolean("musicLoop",true),()->check());}
-    int[] lastPct={-1};Movie.render(Studio.this,clips,dir,width,height,ends,sound,p->{check();if(lastPct[0]!=p){lastPct[0]=p;js("encoding("+p+")");}});
+    int[] lastPct={-1};Movie.render(Studio.this,clips,dir,width,height,ends,sound,fps,p->{check();if(lastPct[0]!=p){lastPct[0]=p;js("encoding("+p+")");}});
     check();done(Movie.publish(Studio.this,dir));
    }catch(Exception e){done(cancel?"취소했어요":"출력 실패 · "+e.toString());}});
   }

@@ -13,3 +13,6 @@ Android 10+용 스마트폰 영상 제작 앱. 오프라인 네이티브 MP4 엔
 title, brand, series, color, tint, italic, badge, audio, speed, pitch, scenes. 각 장면: type(6 다큐, 기존 0~5 호환), chapter, tag, caption(화면 자막), say(내레이션), seconds(최소 초), asset(필요 이미지/영상 프롬프트), source(출처/라이선스), short(쇼츠 포함), blank(검은 배경 허용). image에 JPEG data URL 또는 images 객체와 photo 키. 실제 기기 파일 ID를 가정하지 마세요.
 
 Build: JDK17, Android SDK 35, Build Tools 35.0.0, bash build.sh. Actions APK 아티팩트. 서명 키 시크릿 JSPYT_JKS / JSPYT_PASSWORD가 없다면 빌드마다 테스트 서명이 변경될 수 있습니다. 개인 키는 커밋하지 마세요.
+
+## 2.1 motion update
+Legacy baseball/hip-hop samples and photo generator removed. Choose 15/20/30fps, documentary photo zoom and horizontal pan with fixed captions, fade-in or dissolve from the previous final frame (no overlap), and optional clip looping. Motion preview is approximate; transitions apply on export. Long renders may be slow. New separate doc21 package. JSON media references are still not portable.

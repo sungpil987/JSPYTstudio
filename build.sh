@@ -2,7 +2,6 @@ set -eu
 B="$ANDROID_HOME/build-tools/35.0.0"
 J="$ANDROID_HOME/platforms/android-35/android.jar"
 mkdir -p build/classes
-bash photos.sh
 "$B/aapt2" compile --dir res -o build/res.zip
 "$B/aapt2" link -I "$J" --manifest AndroidManifest.xml -A assets -o build/base.apk build/res.zip
 javac --release 8 -encoding UTF-8 -classpath "$J" -d build/classes *.java

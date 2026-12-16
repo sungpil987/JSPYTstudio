@@ -101,20 +101,19 @@ final class Movie {
    done=(info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0;c.releaseOutputBuffer(i,false);return true;
   }
  }
- static void render(Context ctx,List<org.json.JSONObject> clips,File dir,int w,int h,List<Integer> ends,boolean sound,Progress progress)throws Exception{
+ static void render(Context ctx,List<org.json.JSONObject> clips,File dir,int w,int h,List<Integer> ends,boolean sound,int fps,Progress progress)throws Exception{
   MediaFormat vf=MediaFormat.createVideoFormat("video/avc",w,h);
   vf.setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
-  boolean moving=false;for(org.json.JSONObject o:clips)if(!o.optString("clip").isEmpty())moving=true;
-  vf.setInteger(MediaFormat.KEY_BIT_RATE,moving?7500000:3200000);vf.setInteger(MediaFormat.KEY_FRAME_RATE,moving?20:5);
+  vf.setInteger(MediaFormat.KEY_BIT_RATE,w*h>1000000?6500000:3500000);vf.setInteger(MediaFormat.KEY_FRAME_RATE,fps);
   vf.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,4);
   MediaFormat af=MediaFormat.createAudioFormat("audio/mp4a-latm",RATE,1);
   af.setInteger(MediaFormat.KEY_AAC_PROFILE,MediaCodecInfo.CodecProfileLevel.AACObjectLC);
   af.setInteger(MediaFormat.KEY_BIT_RATE,64000);
   MediaMuxer mux=new MediaMuxer(new File(dir,"out.mp4").getPath(),MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
-  Track v=null,a=null;Footage.Layer layer=null;
+  Track v=null,a=null;Footage.Layer layer=null;Bitmap fixed=null,previous=null,lastImage=null,blend=null;Canvas mixCanvas=null;Paint paint=new Paint(Paint.FILTER_BITMAP_FLAG);
   try(BufferedInputStream pcm=new BufferedInputStream(new FileInputStream(new File(dir,"audio")))){
    v=new Track(vf);if(sound)a=new Track(af);
-   int frame=0,idx=0,total=ends.get(ends.size()-1)*4,last=-1;
+   int frame=0,idx=0,total=ends.get(ends.size()-1)*fps/5,last=-1;
    byte[][] pixels=null;long samples=0,activity=System.currentTimeMillis();boolean started=false;
    byte[] buf=new byte[2048];
    while(!v.done||(sound&&!a.done)){
@@ -123,24 +122,24 @@ final class Movie {
     if(sound)moved|=a.drain(mux,started);
     if(!started&&v.id>=0&&(!sound||a.id>=0)){mux.start();started=true;}
     int slot;
-    if(!v.inputDone&&(!sound||frame*1200L<samples+24000||a.inputDone)&&(slot=v.c.dequeueInputBuffer(1000))>=0){
+    if(!v.inputDone&&(!sound||frame*RATE/(long)fps<samples+24000||a.inputDone)&&(slot=v.c.dequeueInputBuffer(1000))>=0){
      moved=true;v.inputDone=frame==total;
      if(!v.inputDone){
-      if(frame>=ends.get(idx)*4)idx++;
+      if(frame>=ends.get(idx)*fps/5)idx++;
       if(last!=idx){
-       if(layer!=null){layer.close();layer=null;}
+       if(previous!=null)previous.recycle();previous=lastImage;lastImage=null;if(layer!=null){layer.close();layer=null;}if(fixed!=null){fixed.recycle();fixed=null;}
        File path=new File(dir,idx+".jpg");org.json.JSONObject spec=clips.get(idx);
-       if(!spec.optString("clip").isEmpty())layer=new Footage.Layer(ctx,spec,path,w,h);
-       else {Bitmap bm=BitmapFactory.decodeFile(path.getPath());pixels=yuv(bm,w,h,pixels);bm.recycle();}
+       if(!spec.optString("clip").isEmpty()||spec.optBoolean("photo"))layer=new Footage.Layer(ctx,spec,path,w,h);
+       else {fixed=BitmapFactory.decodeFile(path.getPath());if(fixed==null)throw new IOException("장면 이미지 오류");}
        last=idx;
       }
-      if(layer!=null)pixels=yuv(layer.composite((frame-(idx==0?0:ends.get(idx-1)*4))*50000L),w,h,pixels);
+      int first=idx==0?0:ends.get(idx-1)*fps/5,limit=ends.get(idx)*fps/5;long elapsed=(frame-first)*1000000L/fps,length=(limit-first)*1000000L/fps;Bitmap current=layer==null?fixed:layer.composite(elapsed,length);org.json.JSONObject spec=clips.get(idx);String transition=spec.optString("transition");double span=Math.min(length,Math.max(200000,Math.min(2000000,spec.optDouble("transitionSeconds",.6)*1000000)));boolean fading=elapsed<span&&(transition.equals("fade")||transition.equals("dissolve")&&previous!=null);Bitmap use=current;if(fading){if(blend==null){blend=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);mixCanvas=new Canvas(blend);}mixCanvas.drawColor(Color.BLACK);paint.setAlpha(255);if(transition.equals("dissolve")&&previous!=null)mixCanvas.drawBitmap(previous,0,0,paint);paint.setAlpha((int)(255*elapsed/span));mixCanvas.drawBitmap(current,0,0,paint);paint.setAlpha(255);use=blend;}if(frame==first||layer!=null||fading||elapsed-1000000L/fps<span)pixels=yuv(use,w,h,pixels);if(frame+1==limit){lastImage=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);new Canvas(lastImage).drawBitmap(use,0,0,null);}
       fill(v.c.getInputImage(slot),pixels,w,h);
      }
-     v.c.queueInputBuffer(slot,0,v.inputDone?0:w*h*3/2,frame*50000L,v.inputDone?4:0);
-     if(!v.inputDone)frame+=layer==null?4:1;
+     v.c.queueInputBuffer(slot,0,v.inputDone?0:w*h*3/2,frame*1000000L/fps,v.inputDone?4:0);
+     if(!v.inputDone)frame++;
     }
-    if(sound&&!a.inputDone&&(samples<frame*1200L+24000||v.inputDone)&&(slot=a.c.dequeueInputBuffer(1000))>=0){
+    if(sound&&!a.inputDone&&(samples<frame*RATE/(long)fps+24000||v.inputDone)&&(slot=a.c.dequeueInputBuffer(1000))>=0){
      moved=true;ByteBuffer b=a.c.getInputBuffer(slot);int n=pcm.read(buf,0,Math.min(b.remaining(),buf.length));a.inputDone=n<0;
      if(n>0)b.put(buf,0,n);
      a.c.queueInputBuffer(slot,0,Math.max(0,n),samples*1000000L/RATE,a.inputDone?4:0);if(n>0)samples+=n/2;
@@ -149,7 +148,7 @@ final class Movie {
     else if(System.currentTimeMillis()-activity>30000)throw new IOException("인코더 응답 지연. 720p로 다시 시도하세요");
    }
    mux.stop();
-  }finally{if(layer!=null)layer.close();if(a!=null)a.c.release();if(v!=null)v.c.release();mux.release();}
+  }finally{if(layer!=null)layer.close();if(fixed!=null)fixed.recycle();if(previous!=null)previous.recycle();if(lastImage!=null)lastImage.recycle();if(blend!=null)blend.recycle();if(a!=null)a.c.release();if(v!=null)v.c.release();mux.release();}
  }
  static String publish(Context ctx,File dir)throws Exception{
   String name="JSPYT_"+System.currentTimeMillis()+".mp4";ContentValues cv=new ContentValues();
