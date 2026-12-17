@@ -38,9 +38,42 @@
   return out.join('\n');
  }
  function translations(raw,cues){
-  let s=String(raw).trim(),f=String.fromCharCode(96).repeat(3);if(s.startsWith(f)){s=s.slice(3).replace(/^json\s*/i,'').trim();if(s.endsWith(f))s=s.slice(0,-3).trim()}
-  let obj=JSON.parse(s),arr=Array.isArray(obj)?obj:obj.translations;if(!Array.isArray(arr)||arr.length!==cues.length)throw Error('번역 줄 수가 맞지 않아요');
-  return arr.map((x,i)=>{if(typeof x==='string'&&x.length<=1000)return x;if(!x||x.id!==i||typeof x.ko!=='string'||x.ko.length>1000)throw Error('번역 순서를 확인하세요');return x.ko});
+  let s=String(raw).replace(/^\uFEFF/,'').trim(),f=String.fromCharCode(96).repeat(3);
+  if(!s)throw Error('번역 JSON을 먼저 붙여넣으세요');
+  if(s.length>2000000)throw Error('번역 JSON이 너무 커요');
+  if(s.startsWith(f)){s=s.slice(3).replace(/^json\s*/i,'').trim();if(s.endsWith(f))s=s.slice(0,-3).trim()}
+  // Chat responses sometimes escape brackets for Markdown. Preserve all
+  // backslashes inside JSON strings, where they can carry real meaning.
+  function unescapeMarkdown(input){
+   let out='',quoted=false,escaped=false;
+   for(let i=0;i<input.length;i++){
+    let ch=input[i];
+    if(quoted){out+=ch;if(escaped)escaped=false;else if(ch==='\\')escaped=true;else if(ch==='"')quoted=false;continue}
+    if(ch==='"'){quoted=true;out+=ch;continue}
+    if(ch==='\\'&&i+1<input.length&&'[]{}'.includes(input[i+1])){out+=input[++i];continue}
+    out+=ch;
+   }
+   return out;
+  }
+  let obj,parsed=false;
+  for(let attempt=0;attempt<3;attempt++){
+   try{obj=JSON.parse(s);parsed=true}catch{
+    try{obj=JSON.parse(unescapeMarkdown(s));parsed=true}catch{break}
+   }
+   if(typeof obj!=='string')break;
+   s=obj.trim();parsed=false;
+  }
+  if(!parsed||typeof obj==='string'||obj===null)throw Error('JSON을 읽지 못했어요. 번역 결과 전체를 다시 붙여넣으세요.');
+  let arr=Array.isArray(obj)?obj:obj.translations;
+  if(!Array.isArray(arr)||arr.length!==cues.length)throw Error('번역 줄 수가 맞지 않아요. 요청문과 결과의 줄 수를 확인하세요.');
+  let result=new Array(cues.length),seen=new Set();
+  for(let i=0;i<arr.length;i++){
+   let x=arr[i],id=typeof x==='string'?i:x&&x.id,ko=typeof x==='string'?x:x&&x.ko;
+   if(!Number.isInteger(id)||id<0||id>=cues.length||seen.has(id)||typeof ko!=='string'||ko.length>1000)
+    throw Error('번역 ID나 내용이 올바르지 않아요. 각 ID가 한 번씩 있는지 확인하세요.');
+   seen.add(id);result[id]=ko;
+  }
+  return result;
  }
  return {clamp,parseLrc,parseSrt,parse,at,time,srt,translations};
 });

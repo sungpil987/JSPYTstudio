@@ -28,8 +28,8 @@ function status(){ $('audioName').textContent=duration?audioName+' · '+time(dur
 function lock(b,label='처리 중'){busy=b;$('controls').disabled=b;$('job').hidden=!b;$('jobText').textContent=label;$('progress').value=0;$('cancel').hidden=label!=='영상 출력';status()}
 function normalize(rows){
  if(rows.length>1000)throw Error('자막은 1000개까지 지원해요');
- rows=rows.filter(c=>Number.isFinite(c.start)&&Number.isFinite(c.end)&&c.end>c.start&&(c.en||c.ko)).map(c=>({start:Math.max(0,c.start),end:Math.min(duration||Infinity,c.end),en:String(c.en||'').slice(0,1000),ko:String(c.ko||'').slice(0,1000)})).filter(c=>c.end>c.start).sort((a,b)=>a.start-b.start);
- let out=[];for(let c of rows){let prev=out.at(-1);if(prev&&Math.abs(c.start-prev.start)<.0005){prev.en=[prev.en,c.en].filter(Boolean).join(' / ').slice(0,1000);prev.ko=[prev.ko,c.ko].filter(Boolean).join(' / ').slice(0,1000);prev.end=Math.max(prev.end,c.end)}else out.push(c)}
+ rows=rows.filter(c=>Number.isFinite(c.start)&&Number.isFinite(c.end)&&c.end>c.start&&(c.en||c.ko)).map(c=>({start:Math.max(0,c.start),end:Math.min(duration||Infinity,c.end),en:String(c.en||'').slice(0,1000),ko:String(c.ko||'').slice(0,1000),translated:!!c.translated||!!c.ko})).filter(c=>c.end>c.start).sort((a,b)=>a.start-b.start);
+ let out=[];for(let c of rows){let prev=out.at(-1);if(prev&&Math.abs(c.start-prev.start)<.0005){prev.en=[prev.en,c.en].filter(Boolean).join(' / ').slice(0,1000);prev.ko=[prev.ko,c.ko].filter(Boolean).join(' / ').slice(0,1000);prev.translated=prev.translated||c.translated;prev.end=Math.max(prev.end,c.end)}else out.push(c)}
  out.forEach((c,i)=>{if(i+1<out.length)c.end=Math.min(c.end,out[i+1].start)});return out.filter(c=>c.end>c.start);
 }
 function applyCues(rows){let n=normalize(rows);if(!n.length)throw Error('읽을 수 있는 시간 표시 자막이 없어요');data.cues=n;shown=40;at=0;active=-999;save();list();status();preview(true)}
@@ -38,7 +38,7 @@ function list(){
  data.cues.slice(0,shown).forEach((c,i)=>{
   let div=document.createElement('div');div.className='cue';let b=document.createElement('button');
   let small=document.createElement('small');small.textContent=(i+1)+' · '+c.start.toFixed(2)+'–'+c.end.toFixed(2)+'초';
-  let text=document.createElement('div');text.textContent=[c.en,c.ko||'번역 없음'].filter(Boolean).join('\n');text.style.whiteSpace='pre-wrap';
+  let text=document.createElement('div');text.textContent=[c.en,c.ko||(c.translated?'':'번역 없음')].filter(Boolean).join('\n');text.style.whiteSpace='pre-wrap';
   b.append(small,text);b.onclick=()=>edit(i);div.append(b);root.append(div);
  });$('more').hidden=shown>=data.cues.length;
 }
@@ -48,7 +48,7 @@ $('editCancel').onclick=()=>$('editBox').close();
 $('editSave').onclick=()=>{
  let start=+$('editStart').value,end=+$('editEnd').value,prev=data.cues[editing-1],next=data.cues[editing+1];
  if(editing<0||!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start||end>duration||(prev&&start<prev.end)||(next&&end>next.start))return notify('앞뒤 자막과 겹치지 않는 시간을 입력하세요');
- Object.assign(data.cues[editing],{start,end,en:$('editEn').value.trim(),ko:$('editKo').value.trim()});
+ Object.assign(data.cues[editing],{start,end,en:$('editEn').value.trim(),ko:$('editKo').value.trim(),translated:true});
  $('editBox').close();at=C.clamp(start+data.offset,0,duration);save();list();status();preview(true);
 };
 for(let k of keys){$(k).addEventListener('input',()=>{syncFields();save();if(!['artist','title','resolution','fps'].includes(k))preview(true)})}
@@ -87,12 +87,14 @@ async function useLyrics(x,diff){
 $('copyPrompt').onclick=()=>{
  if(!data.cues.length)return notify('가사를 먼저 불러오세요');
  let rows=data.cues.map((c,i)=>({id:i,en:c.en}));
- let prompt='아래 곡 가사를 자연스러운 한국어 힙합 자막으로 번역해 줘. 문맥과 슬랭을 살리고 각 id를 그대로 유지해. 설명 없이 {"translations":[{"id":0,"ko":"번역"}]} 형식의 JSON만 반환해.\\n'+data.artist+' - '+data.title+'\\n'+JSON.stringify(rows);
+ let prompt='아래 곡 가사를 자연스러운 한국어 힙합 자막으로 번역해 줘. 문맥과 슬랭을 살리고 각 id를 그대로 유지해. 추임새는 ko를 빈 문자열로 둬. 설명이나 마크다운 없이 {"translations":[{"id":0,"ko":"번역"}]} 형식의 JSON만 반환해.\n'+data.artist+' - '+data.title+'\n'+JSON.stringify(rows);
  Song.copy(prompt);
 };
-$('paste').onclick=()=>{if(!data.cues.length)return notify('가사를 먼저 불러오세요');$('pasteText').value='';$('pasteBox').showModal()};
+function pasteError(msg=''){$('pasteError').textContent=msg;$('pasteError').hidden=!msg}
+$('paste').onclick=()=>{if(!data.cues.length)return notify('가사를 먼저 불러오세요');$('pasteText').value='';pasteError();$('pasteBox').showModal()};
+$('pasteText').addEventListener('input',()=>pasteError());
 $('pasteCancel').onclick=()=>$('pasteBox').close();
-$('pasteApply').onclick=()=>{try{let ko=C.translations($('pasteText').value,data.cues);data.cues.forEach((c,i)=>c.ko=ko[i]);$('pasteBox').close();save();list();preview(true);status();notify('번역 적용 완료')}catch(e){notify(e.message)}};
+$('pasteApply').onclick=()=>{try{let ko=C.translations($('pasteText').value,data.cues);data.cues.forEach((c,i)=>{c.ko=ko[i];c.translated=true});$('pasteBox').close();save();list();preview(true);status();notify('번역 적용 완료')}catch(e){pasteError(e.message)}};
 $('translate').onclick=async()=>{
  let key=$('apiKey').value.trim();if(!data.cues.length)return notify('가사를 먼저 불러오세요');if(!key)return notify('API 키를 입력하세요');
  if(!(await ask('가사 텍스트를 OpenAI에 전송해요. API 사용료가 발생할 수 있어요. 진행할까요?')))return;
@@ -102,7 +104,7 @@ $('saveSrt').onclick=()=>{if(!data.cues.length)return notify('자막이 없어�
 $('render').onclick=async()=>{
  syncFields();if(!duration||!hasCover)return notify('음원과 커버가 필요해요');
  if(!data.cues.length||(!data.english&&!data.korean))return notify('자막과 표시할 언어를 선택하세요');
- if(data.korean&&data.cues.some(c=>c.en&&!c.ko))return notify('한글이 없는 자막을 번역하거나 한글 표시를 꺼 주세요');
+ if(data.korean&&data.cues.some(c=>c.en&&!c.ko&&!c.translated))return notify('한글이 없는 자막을 번역하거나 한글 표시를 꺼 주세요');
  if(!(await ask('현재 설정으로 MP4를 만들까요?')))return;
  Song.pause();playing=false;save();lock(true,'영상 출력');Song.render(JSON.stringify(spec()));
 };
@@ -130,7 +132,7 @@ function songEvent(type,raw){
  if(type==='search'){results(o);return}
  if(type==='cover'){hasCover=true;status();preview(true);notify(o.message);return}
  if(type==='subfile'){try{let rows=C.parse(o.text,duration);if(!rows.length)throw Error('시간 표시 자막을 찾지 못했어요');if(data.cues.length){ask('기존 자막을 가져온 파일로 바꿀까요?').then(ok=>{if(ok){try{applyCues(rows)}catch(e){notify(e.message)}}})}else applyCues(rows)}catch(e){notify(e.message)}return}
- if(type==='translation'){try{let ko=C.translations(JSON.stringify({translations:o.rows}),data.cues);data.cues.forEach((c,i)=>c.ko=ko[i]);save();list();status();preview(true);notify('자동 번역 완료 · 검수를 권장해요')}catch(e){notify(e.message)}return}
+ if(type==='translation'){try{let ko=C.translations(JSON.stringify({translations:o.rows}),data.cues);data.cues.forEach((c,i)=>{c.ko=ko[i];c.translated=true});save();list();status();preview(true);notify('자동 번역 완료 · 검수를 권장해요')}catch(e){notify(e.message)}return}
  if(type==='progress'){$('progress').value=o.value;$('jobText').textContent='영상 출력 '+o.value+'%';$('cancel').hidden=false;return}
  if(type==='rendered'||type==='saved'||type==='copied')notify(o.message);
 }
