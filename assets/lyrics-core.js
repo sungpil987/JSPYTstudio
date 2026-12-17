@@ -75,6 +75,12 @@
   }
   return result;
  }
+ function isAdlib(s){
+  s=String(s||'').trim();
+  if(/^(?:\([^()]*\)|\[[^\[\]]*\])+$/.test(s))return true;
+  let words=s.toLowerCase().match(/[a-z]+/g)||[];
+  return !/[가-힣ㄱ-ㅎㅏ-ㅣ0-9]/.test(s)&&words.length>0&&words.every(w=>/^(?:yeah|yea|ye|yah|ya|uh|uhh|ah|ahh|oh|ohh|ooh|oooh|woo|wooh|woah|whoa|ayy|ay|hey|huh|mm|mmm|hmm|ha|haha|skrrt|skrt|okay|ok|yuh|adlib)$/.test(w));
+ }
  function pasteTranslations(raw,cues){
   let text=String(raw).replace(/^\uFEFF/,'').replace(/\r/g,'').trim();
   if(!text)throw Error('번역한 가사를 먼저 붙여넣으세요.');
@@ -84,12 +90,7 @@
   if(/^(?:\{\s*"|\[\s*(?:\{|")|\\\[)/.test(text))return translations(text,cues);
   const hasKo=s=>/[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(s);
   const norm=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
-  const adlib=s=>{
-   s=String(s||'').trim();
-   if(/^(?:\([^()]*\)|\[[^\[\]]*\])+$/.test(s))return true;
-   let words=s.toLowerCase().match(/[a-z]+/g)||[];
-   return !hasKo(s)&&!/[0-9]/.test(s)&&words.length>0&&words.every(w=>/^(?:yeah|yea|ye|yah|ya|uh|uhh|ah|ahh|oh|ohh|ooh|oooh|woo|wooh|woah|whoa|ayy|ay|hey|huh|mm|mmm|hmm|ha|haha|skrrt|skrt|okay|ok|yuh|adlib)$/.test(w));
-  };
+  const adlib=isAdlib;
   let lines=text.split('\n').map(s=>s.trim().replace(/^>\s?/,'').replace(/^(?:[-*•]|\d+[.)])\s+/,'').trim())
    .map(s=>s.replace(/^\*\*(.*)\*\*$/,'$1').replace(/^__(.*)__$/,'$1'));
   let groups=[],group=[];
@@ -139,5 +140,5 @@
   }
   throw Error('번역 '+values.length+'줄과 원본 '+cues.length+'줄이 맞지 않아요. 줄마다 한 자막씩 넣어 주세요.');
  }
- return {clamp,parseLrc,parseSrt,parse,at,time,srt,translations,pasteTranslations};
+ return {clamp,parseLrc,parseSrt,parse,at,time,srt,translations,pasteTranslations,isAdlib};
 });

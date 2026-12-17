@@ -109,17 +109,24 @@ public class Smoke extends Instrumentation {
   }finally{cover.recycle();for(java.io.File f:dir.listFiles())f.delete();dir.delete();}
  }
  void checkPlainPaste()throws Exception{
-  Activity lyric=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean492","kr.jspyt.studio.LyricStudio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+  Activity lyric=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean493","kr.jspyt.studio.LyricStudio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
   java.lang.reflect.Field web=lyric.getClass().getDeclaredField("web");web.setAccessible(true);
   runOnMainSync(()->{try{page=(WebView)web.get(lyric);}catch(Exception e){throw new RuntimeException(e);}});
   waitFor("typeof LyricsCore==='object' && typeof pasteError==='function'");
   eval("data.cues=[{start:0,end:1,en:'Hello',ko:''},{start:1,end:2,en:'(Yeah)',ko:''},{start:2,end:3,en:'Good morning',ko:''}];document.getElementById('paste').click()");
   waitFor("document.getElementById('pasteBox').open");
   eval("document.getElementById('pasteText').value='한 줄';document.getElementById('pasteApply').click()");
-  waitFor("!document.getElementById('pasteError').hidden && data.cues.every(c=>!c.ko)");
+  waitFor("document.getElementById('reviewBox').open && data.cues.every(c=>!c.ko)");
+  eval("document.getElementById('reviewCancel').click()");
   String value=org.json.JSONObject.quote("Hello\n안녕\n\n(Yeah)\n\nGood morning\n좋은 아침");
   eval("document.getElementById('pasteText').value="+value+";document.getElementById('pasteApply').click()");
   waitFor("!document.getElementById('pasteBox').open && data.cues[0].ko==='안녕' && data.cues[1].ko==='' && data.cues[1].translated && data.cues[2].ko==='좋은 아침'");
+  eval("data.cues=[{start:0,end:1,en:'Opening words',ko:''},{start:1,end:2,en:'I make a fee (hey)',ko:''},{start:2,end:3,en:'My way of life is filled with happiness',ko:'기존 번역'},{start:3,end:4,en:'But if it is all about the Benjamins',ko:''}];document.getElementById('paste').click()");
+  String partial=org.json.JSONObject.quote("I make a fee\n돈도 벌어들이지\n\nBenjamins\n100달러짜리 지폐들");
+  eval("document.getElementById('pasteText').value="+partial+";document.getElementById('pasteApply').click()");
+  waitFor("document.getElementById('reviewBox').open && reviewRows[0].index===1 && reviewRows[1].index===3");
+  eval("document.getElementById('reviewApply').click()");
+  waitFor("!document.getElementById('pasteBox').open && !document.getElementById('reviewBox').open && data.cues[1].ko==='돈도 벌어들이지' && data.cues[2].ko==='기존 번역' && data.cues[3].ko==='100달러짜리 지폐들'");
   runOnMainSync(lyric::finish);
  }
  public void onCreate(Bundle b){super.onCreate(b);start();}
@@ -135,7 +142,7 @@ public class Smoke extends Instrumentation {
  public void onStart(){
   Bundle b=new Bundle();
   try{
-   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean492","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean493","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
    runOnMainSync(()->page=(WebView)((ViewGroup)((ViewGroup)act.findViewById(android.R.id.content)).getChildAt(0)).getChildAt(0));
    waitFor("typeof startNeural==='function' && typeof startAuto==='function' && !!window.Phone");
    checkMusic(act);b.putString("music_import_preview_long","PASS");

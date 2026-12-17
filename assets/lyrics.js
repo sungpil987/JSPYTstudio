@@ -93,7 +93,62 @@ function pasteError(msg=''){$('pasteError').textContent=msg;$('pasteError').hidd
 $('paste').onclick=()=>{if(!data.cues.length)return notify('가사를 먼저 불러오세요');$('pasteText').value='';pasteError();$('pasteBox').showModal()};
 $('pasteText').addEventListener('input',()=>pasteError());
 $('pasteCancel').onclick=()=>$('pasteBox').close();
-$('pasteApply').onclick=()=>{try{let ko=C.pasteTranslations($('pasteText').value,data.cues);data.cues.forEach((c,i)=>{c.ko=ko[i];c.translated=true});$('pasteBox').close();save();list();preview(true);status();notify('번역 적용 완료')}catch(e){pasteError(e.message)}};
+function applyPasted(ko){
+ for(let [i,value] of ko){data.cues[i].ko=value;data.cues[i].translated=true}
+ if($('reviewBox').open)$('reviewBox').close();
+ $('pasteBox').close();save();list();preview(true);status();notify('번역 적용 완료');
+}
+let reviewRows=[],reviewShown=0;
+function reviewCount(){
+ let count=reviewRows.filter(r=>r.index>=0&&r.ko.trim()).length;
+ $('reviewCount').textContent='연결 '+count+'개 · 미연결 '+(reviewRows.length-count)+'개';
+}
+function renderReview(){
+ let root=$('reviewList');root.replaceChildren();
+ for(let i=0;i<Math.min(reviewShown,reviewRows.length);i++){
+  let r=reviewRows[i],row=document.createElement('div');row.className='reviewRow';
+  let title=document.createElement('small');title.textContent=(i+1)+'번째 번역 · '+(r.index<0?'미연결':r.reason);
+  let pasted=document.createElement('div');pasted.textContent=r.en||'한글만 붙여넣음';pasted.style.overflowWrap='anywhere';
+  let label=document.createElement('label');label.textContent='연결할 자막 번호 ';
+  let num=document.createElement('input');num.type='number';num.min='1';num.max=String(data.cues.length);num.step='1';num.placeholder='건너뜀';num.value=r.index>=0?String(r.index+1):'';
+  let source=document.createElement('div');source.className='reviewSource';
+  function showSource(){
+   let c=data.cues[r.index];source.textContent=c?C.time(c.start)+' · '+c.en:'연결된 원문 없음';
+  }
+  num.oninput=()=>{
+   let v=Number(num.value);r.index=Number.isInteger(v)&&v>=1&&v<=data.cues.length?v-1:-1;
+   title.textContent=(i+1)+'번째 번역 · '+(r.index<0?'미연결':'직접 연결');showSource();reviewCount();reviewError();
+  };
+  let ko=document.createElement('textarea');ko.maxLength=1000;ko.value=r.ko;ko.oninput=()=>{r.ko=ko.value;reviewCount();reviewError()};
+  label.append(num);row.append(title,pasted,label,source,ko);root.append(row);showSource();
+ }
+ $('reviewMore').hidden=reviewShown>=reviewRows.length;reviewCount();
+}
+function reviewError(msg=''){$('reviewError').textContent=msg;$('reviewError').hidden=!msg}
+function openReview(rows){
+ reviewRows=rows;reviewShown=35;$('reviewAdlibs').checked=true;reviewError();renderReview();$('reviewBox').showModal();
+}
+$('reviewMore').onclick=()=>{reviewShown+=35;renderReview()};
+$('reviewCancel').onclick=()=>$('reviewBox').close();
+$('reviewApply').onclick=()=>{
+ let values=new Map();
+ for(let r of reviewRows){
+  if(r.index<0||!r.ko.trim())continue;
+  if(r.index>=data.cues.length||values.has(r.index))return reviewError('같은 자막 번호가 여러 번 연결됐어요. 번호를 확인하세요.');
+  values.set(r.index,r.ko.trim());
+ }
+ if(!values.size)return reviewError('적용할 번역에 자막 번호를 연결하세요.');
+ if($('reviewAdlibs').checked)data.cues.forEach((c,i)=>{if(!c.ko&&!values.has(i)&&C.isAdlib(c.en)){c.translated=true}});
+ applyPasted(values);
+};
+$('pasteApply').onclick=()=>{
+ let raw=$('pasteText').value;
+ try{let ko=C.pasteTranslations(raw,data.cues);applyPasted(ko.map((v,i)=>[i,v]))}
+ catch(original){
+  try{openReview(LyricsAlign.plan(raw,data.cues))}
+  catch(e){pasteError(/JSON/.test(e.message)?original.message:e.message)}
+ }
+};
 $('translate').onclick=async()=>{
  let key=$('apiKey').value.trim();if(!data.cues.length)return notify('가사를 먼저 불러오세요');if(!key)return notify('API 키를 입력하세요');
  if(!(await ask('가사 텍스트를 OpenAI에 전송해요. API 사용료가 발생할 수 있어요. 진행할까요?')))return;

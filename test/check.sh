@@ -2,6 +2,7 @@ set -eu
 node test/sentences.test.js
 node test/subtitles.test.js
 node test/lyrics.test.js
+node test/lyrics-align.test.js
 node --check assets/sentences.js
 B="$ANDROID_HOME/build-tools/35.0.0"
 J="$ANDROID_HOME/platforms/android-35/android.jar"
@@ -24,7 +25,7 @@ if [ "${GITHUB_ACTIONS:-}" = "true" ] && [ "$(adb shell getprop ro.kernel.qemu |
 fi
 adb install --no-incremental JSPYT-Studio.apk
 adb install --no-incremental build/test.apk
-adb shell pm grant kr.jspyt.studio.clean492 android.permission.RECORD_AUDIO
+adb shell pm grant kr.jspyt.studio.clean493 android.permission.RECORD_AUDIO
 adb logcat -c
 adb shell am instrument -w kr.jspyt.test/.Smoke | tee build/result.txt
 adb logcat -d -t 2000 | grep -E 'chromium|FATAL EXCEPTION|kr.jspyt|MediaCodec|CodecException' | tail -45 || true

@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict'),A=require('../assets/lyrics-align.js');
+const cues=['Opening words','I make a fee (hey)','Ooh','I just talked all about that','But if it’s all about the Benjamins, it’s not about me','Closing words'].map(en=>({en}));
+let p=A.plan('I make a fee (hey)\n돈도 벌어들이지\n\nI just talked all about that\n방금까지 얘기한 게 그거잖아\n\nBenjamins\n100달러짜리 지폐들',cues);
+assert.deepEqual(p.map(x=>x.index),[1,3,4]);
+assert.equal(p[2].reason,'비슷한 원문');
+p=A.plan("I make a fee\n돈을 벌어\n\nI just talked about that\n그 얘길 했어",cues);
+assert.deepEqual(p.map(x=>x.index),[1,3]);
+p=A.plan('Hello\n안녕\n\nHello\n안녕\n\nWorld\n세상',[{en:'Hello'},{en:'Hello'},{en:'World'}]);
+assert.deepEqual(p.map(x=>x.index),[0,1,2]);assert.equal(p[0].reason,'반복 가사 확인');
+p=A.plan('Missing source line\n번역 하나\n\nOther source line\n번역 둘',[{en:'Different words'},{en:'Another phrase'}]);
+assert.deepEqual(p.map(x=>x.index),[0,1]);assert.equal(p[0].reason,'순서 추정');
+p=A.plan('한글 일부\n다음 줄',cues);assert.deepEqual(p.map(x=>x.index),[-1,-1]);
+p=A.plan('Unknown words\n번역\n\nClosing words\n마지막',cues);assert.equal(p.at(-1).index,5);
+assert.throws(()=>A.plan('{"translations":[]}',cues),/JSON/);
+assert.throws(()=>A.plan('Hello',cues),/한글/);
+console.log('Flexible lyric alignment tests passed');
