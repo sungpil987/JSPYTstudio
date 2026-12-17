@@ -27,9 +27,23 @@ function filterAssets(q){$('assetList').innerHTML=assetRows(q)}
 function jumpMissing(){let i=p.scenes.findIndex((a,i)=>i>s&&a.type===6&&!a.image&&!a.clip&&!a.blank);if(i<0)i=p.scenes.findIndex(a=>a.type===6&&!a.image&&!a.clip&&!a.blank);if(i<0)return toast('빈 배경 없음');s=i;tab=0;refresh();scrollTo(0,0)}
 function copyAssets(){phone.copyText(p.scenes.map((a,i)=>(i+1)+'. '+a.chapter+'\n'+a.asset+'\n'+a.source).join('\n\n'))}
 function audioControls(x){return '<div class="card"><b>외부 음성 파일</b><p>'+esc(x.audioId?x.audioName+' · '+x.audioSeconds.toFixed(1)+'초':'연결 없음')+'</p><div class="row"><button onclick="chooseAudio(false)">MP3·WAV·M4A 가져오기</button>'+(x.audioId?'<button onclick="hear()">듣기</button><button onclick="scene().audioId=\'\';scene().audioSeconds=0;change();refresh()">해제</button>':'')+'</div><small>기기가 해독할 수 있는 오디오 · 최대 120초. 연결된 음성은 기본 TTS보다 우선합니다.</small></div>'}
-function musicUI(){return '<div class="card"><b>전체 영상 배경음악</b><h3>'+esc(p.musicName||'배경음악 없음')+'</h3><div class="row"><button onclick="chooseAudio(true)">음악 파일 추가</button>'+(p.musicId?'<button onclick="phone.listenFile(p.musicId)">원본 듣기</button><button onclick="p.musicId=\'\';p.musicName=\'\';change();refresh()">해제</button>':'')+'</div>'+range('musicVolume','음량 (0~1)',0,1,'p')+'<label><input type="checkbox" '+(p.musicLoop?'checked':'')+' onchange="p.musicLoop=this.checked;change()"> 끝나면 반복</label><button class="wide" onclick="phone.stop()">듣기 정지</button><small>최대 300초 · 출력 시 내레이션과 합성. 실시간 혼합 미리듣기는 지원하지 않습니다.</small></div>'}
-function chooseAudio(music){stopPlay();audioTarget={p,scene:music===true?null:scene(),music:music===true,kind:typeof music==='string'?music:'voice'};$('audioFile').click()}
-$('audioFile').onchange=async()=>{let file=$('audioFile').files[0],target=audioTarget,ac;try{if(!file||!target)return;if(file.size>50000000)throw Error('50MB 이하 파일을 선택하세요');toast('음성 변환 중');let C=window.AudioContext||window.webkitAudioContext;if(!C)throw Error('오디오 변환 미지원');ac=new C();let a=await ac.decodeAudioData(await file.arrayBuffer()),limit=target.music||target.kind==='bg'?300:120;if(a.duration>limit+.05)throw Error('최대 '+limit+'초 파일을 선택하세요');if(target.p!==p||(!target.music&&!p.scenes.includes(target.scene)))throw Error('프로젝트가 변경됐어요');
+function musicUI(){return '<div class="card"><b>전체 영상 배경음악</b><h3>'+esc(p.musicName||'배경음악 없음')+'</h3><div class="row"><button onclick="chooseAudio(true)">음악 파일 추가</button>'+(p.musicId?'<button onclick="listenMusic(p.musicId)">원본 듣기</button><button onclick="p.musicId=\'\';p.musicName=\'\';change();refresh()">해제</button>':'')+'</div>'+range('musicVolume','음량 (0~1)',0,1,'p')+'<label><input type="checkbox" '+(p.musicLoop?'checked':'')+' onchange="p.musicLoop=this.checked;change()"> 끝나면 반복</label><button class="wide" onclick="phone.stop()">듣기 정지</button><small>길이 제한 없이 기기 저장 공간에 맞춰 가져옵니다. 재생 시 음악과 더빙을 함께 들을 수 있어요.</small></div>'}
+function listenMusic(id){stopPlay();phone.listenFile(id)}
+function chooseAudio(music){
+ stopPlay();audioTarget={p,scene:music===true?null:scene(),music:music===true,kind:typeof music==='string'?music:'voice'};
+ if(music===true||music==='bg'||music==='fx'){productionBusy=true;phone.pickMusic();return}
+ $('audioFile').click();
+}
+function musicResult(data,error){
+ let target=audioTarget;audioTarget=null;productionBusy=false;
+ if(error)return toast(error);
+ if(!data||!validAudio(data.id)||!target||target.p!==p||(!target.music&&!p.scenes.includes(target.scene)))return toast('음악 연결을 적용하지 못했어요');
+ if(target.music){p.musicId=data.id;p.musicName=data.name}
+ else if(target.kind==='bg')Object.assign(target.scene,{bgId:data.id,bgName:data.name});
+ else Object.assign(target.scene,{fxId:data.id,fxName:data.name});
+ change();persist();refresh();toast('음악 연결 완료 · 재생을 눌러 확인하세요');
+}
+$('audioFile').onchange=async()=>{let file=$('audioFile').files[0],target=audioTarget,ac;try{if(!file||!target)return;if(file.size>50000000)throw Error('50MB 이하 파일을 선택하세요');toast('음성 변환 중');let C=window.AudioContext||window.webkitAudioContext;if(!C)throw Error('오디오 변환 미지원');ac=new C();let a=await ac.decodeAudioData(await file.arrayBuffer()),limit=120;if(a.duration>limit+.05)throw Error('최대 '+limit+'초 파일을 선택하세요');if(target.p!==p||(!target.music&&!p.scenes.includes(target.scene)))throw Error('프로젝트가 변경됐어요');
 let length=Math.max(1,Math.floor(a.duration*16000)),wav=new Uint8Array(44+length*2),d=new DataView(wav.buffer),str=(at,t)=>[...t].forEach((c,i)=>wav[at+i]=c.charCodeAt(0));
 str(0,'RIFF');d.setUint32(4,36+length*2,true);str(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,16000,true);d.setUint32(28,32000,true);d.setUint16(32,2,true);d.setUint16(34,16,true);str(36,'data');d.setUint32(40,length*2,true);
 let data=Array.from({length:a.numberOfChannels},(_,i)=>a.getChannelData(i));for(let i=0;i<length;i++){let at=i*a.sampleRate/16000,k=Math.min(a.length-1,Math.floor(at)),z=Math.min(a.length-1,k+1),v=0;for(let ch of data)v+=(ch[k]+(ch[z]-ch[k])*(at-k))/data.length;d.setInt16(44+i*2,Math.round(Math.max(-1,Math.min(1,v))*32767),true)}

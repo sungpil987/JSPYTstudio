@@ -9,7 +9,7 @@ import org.json.*;
 
 // A portable, bounded archive. All restored file IDs are newly generated.
 final class BundleIO {
- static final long TOTAL=2L*1024*1024*1024,VIDEO=1024L*1024*1024,JSON=64L*1024*1024,AUDIO=20L*1024*1024;
+ static final long TOTAL=2L*1024*1024*1024,VIDEO=1024L*1024*1024,JSON=64L*1024*1024,AUDIO=TOTAL;
  static final String ID="[a-f0-9-]{36}";
  static JSONObject parse(String s)throws Exception {
   JSONObject p=new JSONObject(s);JSONArray scenes=p.getJSONArray("scenes");
@@ -64,3 +64,4 @@ final class BundleIO {
   }finally{if(!ok)for(File x:created)x.delete();}
  }
 }
+

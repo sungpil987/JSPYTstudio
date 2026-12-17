@@ -55,42 +55,51 @@ final class Movie {
  interface Check {void run() throws Exception;}
  static void mix(File pcm,File wav,File temp,double volume,boolean loop,Check check)throws Exception{mixRange(pcm,wav,temp,volume,loop,0,pcm.length(),check);}
  static void mixRange(File pcm,File wav,File temp,double volume,boolean loop,long from,long to,Check check)throws Exception{
-  try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(temp)))){append(wav,out,0);}
   volume=Math.max(0,Math.min(1,volume));
-  try(RandomAccessFile voice=new RandomAccessFile(pcm,"rw");RandomAccessFile bg=new RandomAccessFile(temp,"r")){
-   long pos=Math.max(0,from),n=Math.min(to,voice.length());byte[] a=new byte[16384],b=new byte[16384];
-   while(pos<n){check.run();voice.seek(pos);int len=(int)Math.min(a.length,n-pos);voice.readFully(a,0,len);Arrays.fill(b,(byte)0);int got=0;while(got<len){int k=bg.read(b,got,len-got);if(k<0){if(!loop)break;bg.seek(0);}else got+=k;}
-    for(int i=0;i<len;i+=2){int v=(short)((a[i]&255)|(a[i+1]<<8)),s=(short)((b[i]&255)|(b[i+1]<<8));int z=(int)Math.max(-32768,Math.min(32767,v+s*volume));a[i]=(byte)z;a[i+1]=(byte)(z>>8);}voice.seek(pos);voice.write(a,0,len);pos+=len;
+  try(WavPcm bg=new WavPcm(wav);RandomAccessFile voice=new RandomAccessFile(pcm,"rw")){
+   long pos=Math.max(0,from)&~1L,n=Math.min(to,voice.length())&~1L,origin=pos;
+   byte[] a=new byte[65536];
+   while(pos<n){check.run();voice.seek(pos);int len=(int)Math.min(a.length,n-pos);voice.readFully(a,0,len);
+    if(volume!=0)for(int i=0;i<len;i+=2){
+     int v=(short)((a[i]&255)|(a[i+1]<<8));int sample=bg.sample((pos-origin+i)/2,RATE,loop);
+     int z=Math.max(-32768,Math.min(32767,(int)(v+sample*volume)));a[i]=(byte)z;a[i+1]=(byte)(z>>8);
+    }
+    voice.seek(pos);voice.write(a,0,len);pos+=len;
    }
-  }finally{temp.delete();}
+  }
  }
  static byte clamp(int x){return (byte)Math.max(0,Math.min(255,x));}
- static byte[][] yuv(Bitmap bm,int w,int h,byte[][] p)throws Exception{
+ static byte[][] yuv(Bitmap bm,int w,int h,byte[][] p,int[] rgb)throws Exception{
   if(bm==null||bm.getWidth()!=w||bm.getHeight()!=h)throw new IOException("장면 크기 오류");
-  int[] row=new int[w];if(p==null)p=new byte[][]{new byte[w*h],new byte[w*h/4],new byte[w*h/4]};
-  for(int y=0;y<h;y++){
-   bm.getPixels(row,0,w,0,y,w,1);
-   for(int x=0;x<w;x++){
-    int c=row[x],r=c>>16&255,g=c>>8&255,b=c&255;
-    p[0][y*w+x]=clamp(16+((66*r+129*g+25*b+128)>>8));
-    if(((y|x)&1)==0){
-     int k=y/2*w/2+x/2;
-     p[1][k]=clamp(128+((-38*r-74*g+112*b+128)>>8));
-     p[2][k]=clamp(128+((112*r-94*g-18*b+128)>>8));
-    }
+  if(p==null)p=new byte[][]{new byte[w*h],new byte[w*h/4],new byte[w*h/4]};
+  bm.getPixels(rgb,0,w,0,0,w,h);
+  for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+   int c=rgb[y*w+x],r=c>>16&255,g=c>>8&255,b=c&255;
+   p[0][y*w+x]=clamp(16+((66*r+129*g+25*b+128)>>8));
+   if(((y|x)&1)==0){int k=y/2*w/2+x/2;
+    p[1][k]=clamp(128+((-38*r-74*g+112*b+128)>>8));
+    p[2][k]=clamp(128+((112*r-94*g-18*b+128)>>8));
    }
   }
   return p;
  }
  static void fill(Image im,byte[][] data,int w,int h)throws Exception{
   if(im==null)throw new IOException("이 기기에서 영상 인코더 입력을 지원하지 않아요");
+  byte[] row=null;
   for(int i=0;i<3;i++){
    Image.Plane p=im.getPlanes()[i];ByteBuffer b=p.getBuffer();
-   int width=i==0?w:w/2, height=i==0?h:h/2,step=p.getPixelStride(),start=b.position();
+   int width=i==0?w:w/2,height=i==0?h:h/2,step=p.getPixelStride(),start=b.position();
+   int span=(width-1)*step+1;
+   if(step>1&&(row==null||row.length<span))row=new byte[span];
    for(int y=0;y<height;y++){
     int base=start+y*p.getRowStride();
     if(step==1){b.position(base);b.put(data[i],y*width,width);}
-    else for(int x=0;x<width;x++)b.put(base+x*step,data[i][y*width+x]);
+    else{
+     // Preserve interleaved bytes belonging to the other chroma plane.
+     b.position(base);b.get(row,0,span);
+     for(int x=0;x<width;x++)row[x*step]=data[i][y*width+x];
+     b.position(base);b.put(row,0,span);
+    }
    }
   }
  }
@@ -123,7 +132,7 @@ final class Movie {
   try(BufferedInputStream pcm=new BufferedInputStream(new FileInputStream(new File(dir,"audio")))){
    v=new Track(vf);if(sound)a=new Track(af);
    int frame=0,idx=0,total=ends.get(ends.size()-1),last=-1;
-   byte[][] pixels=null;long samples=0,activity=System.currentTimeMillis();boolean started=false;
+   byte[][] pixels=null;int[] rgb=new int[w*h];long samples=0,activity=System.currentTimeMillis();boolean started=false;
    byte[] buf=new byte[2048];
    while(!v.done||(sound&&!a.done)){
     progress.check(frame*100/total);
@@ -142,7 +151,7 @@ final class Movie {
        else {fixed=BitmapFactory.decodeFile(path.getPath());if(fixed==null)throw new IOException("장면 이미지 오류");}
        last=idx;
       }
-      int first=idx==0?0:ends.get(idx-1),limit=ends.get(idx);long elapsed=(frame-first)*1000000L/fps,length=(limit-first)*1000000L/fps;Bitmap current=layer==null?fixed:layer.composite(elapsed,length);org.json.JSONObject spec=clips.get(idx);String transition=spec.optString("transition");double span=Math.min(length,Math.max(200000,Math.min(2000000,spec.optDouble("transitionSeconds",.6)*1000000)));boolean fading=elapsed<span&&(transition.equals("fade")||transition.equals("dissolve")&&previous!=null);Bitmap use=current;if(fading){if(blend==null){blend=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);mixCanvas=new Canvas(blend);}mixCanvas.drawColor(Color.BLACK);paint.setAlpha(255);if(transition.equals("dissolve")&&previous!=null)mixCanvas.drawBitmap(previous,0,0,paint);paint.setAlpha((int)(255*elapsed/span));mixCanvas.drawBitmap(current,0,0,paint);paint.setAlpha(255);use=blend;}if(frame==first||layer!=null||fading||elapsed-1000000L/fps<span)pixels=yuv(use,w,h,pixels);if(frame+1==limit){lastImage=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);new Canvas(lastImage).drawBitmap(use,0,0,null);}
+      int first=idx==0?0:ends.get(idx-1),limit=ends.get(idx);long elapsed=(frame-first)*1000000L/fps,length=(limit-first)*1000000L/fps;Bitmap current=layer==null?fixed:layer.composite(elapsed,length);org.json.JSONObject spec=clips.get(idx);String transition=spec.optString("transition");double span=Math.min(length,Math.max(200000,Math.min(2000000,spec.optDouble("transitionSeconds",.6)*1000000)));boolean fading=elapsed<span&&(transition.equals("fade")||transition.equals("dissolve")&&previous!=null);Bitmap use=current;if(fading){if(blend==null){blend=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);mixCanvas=new Canvas(blend);}mixCanvas.drawColor(Color.BLACK);paint.setAlpha(255);if(transition.equals("dissolve")&&previous!=null)mixCanvas.drawBitmap(previous,0,0,paint);paint.setAlpha((int)(255*elapsed/span));mixCanvas.drawBitmap(current,0,0,paint);paint.setAlpha(255);use=blend;}if(frame==first||layer!=null||fading||elapsed-1000000L/fps<span)pixels=yuv(use,w,h,pixels,rgb);if(frame+1==limit){lastImage=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);new Canvas(lastImage).drawBitmap(use,0,0,null);}
       fill(v.c.getInputImage(slot),pixels,w,h);
      }
      v.c.queueInputBuffer(slot,0,v.inputDone?0:w*h*3/2,frame*1000000L/fps,v.inputDone?4:0);

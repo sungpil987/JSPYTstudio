@@ -33,6 +33,46 @@ public class Smoke extends Instrumentation {
    }
   }finally{f.delete();}
  }
+ void checkMusic(Activity act)throws Exception{
+  ClassLoader cl=act.getClassLoader();Class<?> imp=cl.loadClass("kr.jspyt.studio.AudioImport");
+  java.lang.reflect.Method header=imp.getDeclaredMethod("header",java.io.DataOutput.class,long.class);
+  header.setAccessible(true);
+  java.io.File source=new java.io.File(act.getCacheDir(),"music-fixture.wav");
+  try(java.io.RandomAccessFile f=new java.io.RandomAccessFile(source,"rw")){
+   f.setLength(0);header.invoke(null,f,48000L);
+   for(int i=0;i<24000;i++)f.writeShort(Short.reverseBytes((short)(8000*Math.sin(i*2*Math.PI*220/24000))));
+  }
+  String id=java.util.UUID.randomUUID().toString();java.io.File folder=new java.io.File(act.getFilesDir(),"audio");folder.mkdirs();
+  java.io.File dest=new java.io.File(folder,id+".wav");
+  java.lang.reflect.Method decode=imp.getDeclaredMethod("decode",Context.class,android.net.Uri.class,java.io.File.class);decode.setAccessible(true);
+  double seconds=(Double)decode.invoke(null,act,android.net.Uri.fromFile(source),dest);
+  if(Math.abs(seconds-1)>.05||!dest.isFile())throw new Exception("Music import failed "+seconds);
+  java.io.File longFile=new java.io.File(act.getCacheDir(),"music-long.wav");
+  try(java.io.RandomAccessFile f=new java.io.RandomAccessFile(longFile,"rw")){
+   long bytes=301L*48000;f.setLength(0);header.invoke(null,f,bytes);f.setLength(44+bytes);
+   f.seek(44+300L*48000);f.writeShort(Short.reverseBytes((short)12345));
+  }
+  Class<?> wav=cl.loadClass("kr.jspyt.studio.WavPcm");
+  java.lang.reflect.Constructor<?> ctor=wav.getDeclaredConstructor(java.io.File.class);ctor.setAccessible(true);
+  java.lang.reflect.Method sample=wav.getDeclaredMethod("sample",long.class,int.class,boolean.class);sample.setAccessible(true);
+  Object reader=ctor.newInstance(longFile);
+  try{
+   if((Integer)sample.invoke(reader,300L*24000,24000,false)!=12345)throw new Exception("Long music seek failed");
+   if((Integer)sample.invoke(reader,301L*24000,24000,false)!=0)throw new Exception("Music end failed");
+  }finally{((java.io.Closeable)reader).close();longFile.delete();source.delete();}
+  eval("window.musicFixture='"+id+"';start({audio:false,musicId:window.musicFixture,musicVolume:.5,scenes:[{type:6,blank:true,seconds:2},{type:6,blank:true,seconds:2}]});togglePlay()");
+  java.lang.reflect.Field mix=act.getClass().getDeclaredField("previewMix");mix.setAccessible(true);
+  Object mixObj=mix.get(act);java.lang.reflect.Field global=mixObj.getClass().getDeclaredField("global");global.setAccessible(true);
+  boolean playing=false;
+  for(int i=0;i<50&&!playing;i++){
+   final boolean[] state={false};
+   runOnMainSync(()->{try{Object track=global.get(mixObj);if(track!=null){java.lang.reflect.Field player=track.getClass().getDeclaredField("player");player.setAccessible(true);android.media.MediaPlayer mp=(android.media.MediaPlayer)player.get(track);state[0]=mp!=null&&mp.isPlaying();}}catch(Exception ignored){}});
+   playing=state[0];if(!playing)Thread.sleep(100);
+  }
+  if(!playing)throw new Exception("Music preview did not start");
+  eval("stopPlay();scrubTo(2.2);togglePlay()");waitFor("playing && s===1");
+  eval("stopPlay();goHome()");
+ }
  public void onCreate(Bundle b){super.onCreate(b);start();}
  String eval(String code)throws Exception{
   ArrayBlockingQueue<String> q=new ArrayBlockingQueue<>(1);
@@ -46,9 +86,10 @@ public class Smoke extends Instrumentation {
  public void onStart(){
   Bundle b=new Bundle();
   try{
-   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.auto44","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.auto45","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
    runOnMainSync(()->page=(WebView)((ViewGroup)((ViewGroup)act.findViewById(android.R.id.content)).getChildAt(0)).getChildAt(0));
    waitFor("typeof startNeural==='function' && typeof startAuto==='function' && !!window.Phone");
+   checkMusic(act);b.putString("music_import_preview_long","PASS");
    eval("start({audio:false,scenes:[{type:6,blank:true,caption:'기존'}]});tab=0;refresh();window.capField=Array.from(panel.querySelectorAll('textarea')).find(t=>t.getAttribute('oninput').includes('.caption'));capField.value='첫 문장입니다.\\n다음 문장입니다.';capField.dispatchEvent(new Event('input'))");
    waitFor("(()=>{let c=document.createElement('canvas'),g=c.getContext('2d'),lines=[];g.strokeText=(t)=>lines.push(t);filmDraw(g,1920,1080,scene(),p,false,null,false);return lines.length===2 && lines[0]==='첫 문장입니다.' && lines[1]==='다음 문장입니다.'})()");
    eval("goHome()");b.putString("subtitle_line_breaks","PASS");
@@ -65,7 +106,7 @@ public class Smoke extends Instrumentation {
    eval("mijigakDemo()");waitFor("p.scenes.length===11 && p.brand==='미지각'");eval("tab=7;refresh()");waitFor("panel.textContent.includes('제작 현황') && chaptersFor(p.scenes).length===11");eval("tab=8;refresh();p.uploadTitle='테스트 제목'");waitFor("uploadPackage().includes('테스트 제목') && parseSrt('1\\n00:00:00,000 --> 00:00:01,000\\nA').length===1");eval("p.scenes[0].visualGroup=1;p.scenes[1].visualGroup=1;batchState={project:p,at:0,kind:'photo',files:[{name:'001.jpg'}]}");waitFor("batchMapping('group')[0].length===2");eval("cancelBatch();goHome()");
    eval("window.confirm=()=>true;let bgcv=document.createElement('canvas');bgcv.width=16;bgcv.height=16;window.removalImage=bgcv.toDataURL('image/png');start({audio:false,scenes:[{type:6,image:window.removalImage,visualGroup:1,caption:'보존',say:'내레이션',seconds:4},{type:6,image:window.removalImage,visualGroup:1,caption:'둘째'},{type:6,image:window.removalImage,visualGroup:2,caption:'셋째'}]})");waitFor("panel.textContent.includes('사진 제거') && panel.textContent.includes('자료 그룹 배경 제거')");eval("removeBackground('photo')");waitFor("!p.scenes[0].image && p.scenes[1].image && p.scenes[0].caption==='보존' && p.scenes[0].say==='내레이션' && p.scenes[0].seconds===4 && !dirty");
    eval("selectScene(1);removeBackground('group')");waitFor("!p.scenes[1].image && !!p.scenes[2].image && !dirty");eval("goHome()");b.putString("background_removal","PASS");
-   eval("let cv=document.createElement('canvas');cv.width=64;cv.height=36;let cg=cv.getContext('2d');cg.fillStyle='#29425a';cg.fillRect(0,0,64,36);cg.fillStyle='#ffffff';cg.fillRect(12,8,20,20);start({title:'Landscape test',fontData:window.testFontData,fontName:'test.ttf',audio:false,fps:30,scenes:[{type:6,image:cv.toDataURL('image/png'),motion:'in',caption:'첫 장면',seconds:1},{type:6,blank:true,caption:'두 번째',seconds:1,transition:'dissolve'}]});output();begin(false)");
+   eval("let cv=document.createElement('canvas');cv.width=64;cv.height=36;let cg=cv.getContext('2d');cg.fillStyle='#29425a';cg.fillRect(0,0,64,36);cg.fillStyle='#ffffff';cg.fillRect(12,8,20,20);start({title:'Landscape test',musicId:window.musicFixture,musicVolume:.5,fontData:window.testFontData,fontName:'test.ttf',audio:false,fps:30,scenes:[{type:6,image:cv.toDataURL('image/png'),motion:'in',caption:'첫 장면',seconds:1},{type:6,blank:true,caption:'두 번째',seconds:1,transition:'dissolve'}]});output();begin(false)");
    waitFor("!running && desc.textContent.startsWith('Movies/')");
    b.putString("landscape",eval("desc.textContent"));waitFor("renderTimes.length===queue.length && srtText(true).includes(' --> ')");
    eval("renderBox.close();goHome();start({title:'Vertical test',audio:false,fps:15,scenes:[{type:6,blank:true,caption:'세로 영상',seconds:1,short:true,transition:'fade'}]});tab=3;refresh();output();begin(true)");

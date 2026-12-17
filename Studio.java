@@ -14,6 +14,7 @@ import org.json.*;
 
 public class Studio extends Activity {
  final Narrator mic=new Narrator(this);
+ final PreviewMix previewMix=new PreviewMix(this);
  final AutoMedia autoMedia=new AutoMedia(this);
  final NeuralVoice neural=new NeuralVoice(this);
  final ArrayList<JSONObject> clips=new ArrayList<>();
@@ -66,6 +67,17 @@ public class Studio extends Activity {
  void finishVoice(String id,boolean ok){if(id.equals(waiting)&&latch!=null){spoken=ok;latch.countDown();}}
  protected void onActivityResult(int code,int result,Intent data){
   super.onActivityResult(code,result,data);
+  if(code==35){
+   if(result!=RESULT_OK||data==null||data.getData()==null){js("musicResult(null,'선택 취소')");return;}
+   Uri u=data.getData();bundleBusy=true;
+   jobs.execute(()->{try{
+    String id=UUID.randomUUID().toString(),name=AudioImport.name(this,u);
+    double seconds=AudioImport.decode(this,u,audioFile(id));
+    JSONObject o=new JSONObject().put("id",id).put("name",name).put("seconds",seconds);
+    js("musicResult("+o.toString()+",'')");
+   }catch(Exception e){js("musicResult(null,"+JSONObject.quote("오디오 가져오기 실패 · "+e.getMessage())+")");}
+   finally{bundleBusy=false;}});return;
+  }
   if(code==33){String plan=narrationPlan;narrationPlan=null;if(result!=RESULT_OK||data==null||data.getData()==null){js("narrationResult([], '선택 취소')");return;}Uri u=data.getData();bundleBusy=true;jobs.execute(()->{try{JSONArray a=VoiceBatch.split(this,u,plan);js("narrationResult("+a.toString()+",'')");}catch(Exception e){js("narrationResult([],"+JSONObject.quote("음성 분할 실패 · "+e.getMessage())+")");}finally{bundleBusy=false;}});return;}
   if(code==34){if(result!=RESULT_OK||data==null){js("gotVideos([])");return;}ArrayList<Uri> list=new ArrayList<>();ClipData cd=data.getClipData();if(cd!=null){for(int i=0;i<Math.min(100,cd.getItemCount());i++)list.add(cd.getItemAt(i).getUri());}else if(data.getData()!=null)list.add(data.getData());previews.execute(()->{JSONArray a=new JSONArray();for(Uri u:list){try{getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION);String id=UUID.nameUUIDFromBytes(u.toString().getBytes("UTF-8")).toString();getSharedPreferences("clips",0).edit().putString(id,u.toString()).apply();try(Footage x=new Footage(this,id)){x.get(0,0,100000L,false,180,180).recycle();JSONObject o=new JSONObject();String name=u.getLastPathSegment();try(android.database.Cursor cr=getContentResolver().query(u,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){if(cr!=null&&cr.moveToFirst())name=cr.getString(0);}o.put("name",name==null?id:name);o.put("id",id);o.put("duration",x.duration/1000000.0);a.put(o);}}catch(Exception ignored){}}js("gotVideos("+a.toString()+")");});return;}
   if(code==31||code==32){String payload=bundleData;bundleData=null;if(result!=RESULT_OK||data==null||data.getData()==null)return;Uri u=data.getData();bundleBusy=true;js("toast('전체 프로젝트 처리 중 · 앱을 열어 두세요')");jobs.execute(()->{try{if(code==31){try(OutputStream out=getContentResolver().openOutputStream(u)){BundleIO.write(this,payload,out);}js("bundleResult('ZIP 백업 완료','')");}else{String id;try(InputStream in=getContentResolver().openInputStream(u)){id=BundleIO.restore(this,in);}js("bundleResult('ZIP 복원 완료',"+JSONObject.quote(id)+")");}}catch(Exception e){js("bundleResult("+JSONObject.quote("ZIP 실패 · "+e.getMessage())+",'')");}finally{bundleBusy=false;}});return;}
@@ -137,6 +149,12 @@ public class Studio extends Activity {
   @JavascriptInterface public String storeAudio(String data){try{if(data.length()>28000000)return "";byte[] bytes=Base64.decode(data,Base64.DEFAULT);if(bytes.length<44||bytes.length>20000000||bytes[0]!='R'||bytes[1]!='I'||bytes[8]!='W')return "";String id=UUID.randomUUID().toString();try(FileOutputStream out=new FileOutputStream(audioFile(id))){out.write(bytes);}return id;}catch(Exception e){return "";}}
   @JavascriptInterface public String sentenceCuts(String id,double from,double until,String weights){try{return SentenceCuts.find(audioFile(id),from,until,weights).toString();}catch(Exception e){try{return new JSONObject().put("error",String.valueOf(e.getMessage())).toString();}catch(Exception ignored){return "{}";}}}
   @JavascriptInterface public String peaks(String id){try{return Movie.peaks(audioFile(id));}catch(Exception e){return "[]";}}
+  @JavascriptInterface public void pickMusic(){runOnUiThread(()->{
+   if(busy||bundleBusy){js("musicResult(null,'다른 파일 처리 중입니다')");return;}
+   startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE),35);
+  });}
+  @JavascriptInterface public void mixPreview(String spec){runOnUiThread(()->{if(!dead)previewMix.sync(spec);});}
+  @JavascriptInterface public void stopMix(){runOnUiThread(()->previewMix.stop());}
   @JavascriptInterface public void listenPart(String id,float start,float end,float gain){stop();try{mic.playPart(audioFile(id),start,end,gain);}catch(Exception e){js("toast('음성 파일을 다시 연결하세요')");}}
   @JavascriptInterface public void listenFile(String id){stop();try{mic.playFile(audioFile(id));}catch(Exception e){js("toast('음성 파일을 다시 연결하세요')");}}
   @JavascriptInterface public void copyText(String text){runOnUiThread(()->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("JSPYT",text));js("toast('복사했어요')");});}
@@ -226,6 +244,6 @@ public class Studio extends Activity {
  void immersive(){if(Build.VERSION.SDK_INT>=30){WindowInsetsController c=getWindow().getInsetsController();if(c!=null){c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);c.hide(WindowInsets.Type.systemBars());}}else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);}
  public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus)immersive();}
  public void onBackPressed(){js("goBack()");}
- protected void onPause(){if(live!=null)live.stop();mic.finish();mic.stopPlayer();js("stopPlay();persist()");super.onPause();}
- protected void onDestroy(){dead=true;neural.close();autoMedia.close();if(live!=null)live.stop();mic.finish();previews.execute(this::resetPreview);previews.shutdown();new Bridge().abort();if(tts!=null)tts.shutdown();jobs.shutdownNow();web.destroy();super.onDestroy();}
+ protected void onPause(){previewMix.stop();if(live!=null)live.stop();mic.finish();mic.stopPlayer();js("stopPlay();persist()");super.onPause();}
+ protected void onDestroy(){dead=true;previewMix.stop();neural.close();autoMedia.close();if(live!=null)live.stop();mic.finish();previews.execute(this::resetPreview);previews.shutdown();new Bridge().abort();if(tts!=null)tts.shutdown();jobs.shutdownNow();web.destroy();super.onDestroy();}
 }
