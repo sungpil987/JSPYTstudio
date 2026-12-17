@@ -1,0 +1,73 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'">
+<title>Jogic 가사해석</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;background:#101722;color:#f1f4f7;font:15px/1.5 system-ui,sans-serif;max-width:760px;padding:0 14px 40px}
+h1,h2,h3,p{margin:7px 0}h1{font-size:23px}h2{font-size:19px}h3{font-size:16px}small,.muted{color:#adbdcd;font-size:13px}header,.row{display:flex;align-items:center;gap:8px}header{min-height:52px}header h1{flex:1}
+.card{background:#192635;border:1px solid #34465a;border-radius:16px;padding:14px;margin:12px 0}button,input,select,textarea{font:inherit;color:inherit;background:#243346;border:1px solid #3b5067;border-radius:10px;padding:10px}button{font-weight:600;cursor:pointer}button:disabled{opacity:.5}button.primary{background:#91d7e7;color:#10202a;border-color:#91d7e7}.row>*{flex:1;min-width:0}.wide{width:100%;margin:5px 0}
+label{display:block;margin:10px 0 4px;color:#bdccda;font-size:13px}input,textarea,select{width:100%;min-width:0}input[type=checkbox]{width:auto;accent-color:#91d7e7}input[type=range]{padding:0;accent-color:#91d7e7}textarea{resize:vertical;min-height:72px}
+#monitor{position:sticky;top:0;background:#101722;z-index:2;padding-bottom:7px;border-bottom:1px solid #34465a}#preview{width:100%;aspect-ratio:16/9;object-fit:contain;background:#111a23;border-radius:12px;display:block}#monitor button{flex:none;padding:8px 12px}#clock{font-variant-numeric:tabular-nums;white-space:nowrap}
+fieldset{border:0;padding:0;margin:0;min-width:0}.candidate,.cue{border-bottom:1px solid #35475a;padding:9px 0;overflow-wrap:anywhere}.cue button,.candidate button{width:100%;text-align:left}.cue small,.candidate small{display:block}.active{border-color:#91d7e7;background:#254050}
+#notice{position:sticky;bottom:0;background:#e2eff4;color:#11202a;border-radius:10px;padding:10px;z-index:4;overflow-wrap:anywhere}
+dialog{border:1px solid #40566d;border-radius:16px;background:#192635;color:#f1f4f7;width:92%;max-width:480px}dialog::backdrop{background:#000a}progress{width:100%;accent-color:#91d7e7}summary{cursor:pointer;font-weight:600}[hidden]{display:none!important}.check{display:flex;gap:8px;align-items:center}
+</style></head><body>
+<header><button id="back">‹ 홈</button><h1>Jogic 가사해석</h1></header>
+<div id="monitor">
+<img id="preview" alt="영상 미리보기">
+<div class="row" style="margin-top:6px"><button id="play">▶</button><input id="seek" type="range" min="0" max="1" step="0.1" value="0"><small id="clock">00:00</small></div>
+</div>
+<fieldset id="controls">
+<section class="card"><h2>1. 음원과 곡 정보</h2>
+<button id="audio" class="primary wide">음원 파일 선택</button><small id="audioName">아직 선택한 음원이 없어요.</small>
+<label for="artist">아티스트</label><input id="artist" placeholder="예: Don Toliver" maxlength="150">
+<label for="title">곡 제목</label><input id="title" placeholder="곡 제목" maxlength="150">
+<button id="search" class="primary wide">커버와 시간 표시 가사 검색</button>
+<small>검색 결과는 음원 길이와 비교해 고를 수 있어요.</small>
+<div id="searchInfo" class="muted"></div>
+<div id="lyricsResults"></div><div id="coverResults"></div>
+</section>
+<section class="card"><h2>2. 앨범 커버</h2><p id="coverStatus" class="muted">커버 없음</p>
+<button id="cover" class="wide">기기에서 커버 선택</button>
+<label for="mode">16:9 배경</label><select id="mode"><option value="soft">중앙 커버 + 부드러운 확장</option><option value="crop">화면 가득 자르기</option><option value="fit">원본 비율 + 단색 여백</option></select>
+</section>
+<section class="card"><h2>3. 자막과 번역</h2>
+<button id="import" class="wide">SRT / LRC 파일 가져오기</button>
+<small id="cueCount">자막 없음</small>
+<div class="row"><button id="copyPrompt">번역 요청문 복사</button><button id="paste">번역 결과 붙여넣기</button></div>
+<details class="card"><summary>API로 자동 번역</summary>
+<p class="muted">OpenAI API 키를 입력하면 가사를 OpenAI로 보내 번역해요. API 사용료가 발생할 수 있어요. 키는 저장하지 않아요.</p>
+<label for="apiKey">OpenAI API 키</label><input type="password" id="apiKey" autocomplete="off" placeholder="sk-…">
+<button id="translate" class="primary wide">가사 전송 및 번역</button></details>
+<label for="offset">전체 싱크 보정 (초, 양수는 늦게 표시)</label>
+<input id="offset" type="number" min="-30" max="30" step=".1" value="0">
+<div id="cueList"></div><button id="more" class="wide" hidden>더 보기</button>
+</section>
+<section class="card"><h2>4. Jogic 자막 스타일</h2>
+<label class="check"><input id="english" type="checkbox" checked> 영어 가사 표시</label>
+<label class="check"><input id="korean" type="checkbox" checked> 한글 해석 표시</label>
+<label class="check"><input id="italic" type="checkbox" checked> 영어 기울임</label>
+<label for="color">글자 색</label><input id="color" type="color" value="#ffd632">
+<label for="size">글자 크기</label><input id="size" type="range" min=".022" max=".065" step=".001" value=".038">
+<label for="margin">하단 여백</label><input id="margin" type="range" min=".025" max=".40" step=".005" value=".055">
+<label for="opacity">자막 배경 진하기</label><input id="opacity" type="range" min="0" max="1" step=".05" value=".5">
+<label for="resolution">출력 해상도</label><select id="resolution"><option value="720">720p · 빠르게</option><option value="1080">1080p · 선명하게</option></select>
+<label for="fps">프레임</label><select id="fps"><option value="15">15fps · 정지 배경 권장</option><option value="24">24fps</option><option value="30">30fps</option></select>
+</section>
+<section class="card"><h2>5. 저장</h2>
+<button id="render" class="primary wide">MP4 영상 만들기</button>
+<button id="saveSrt" class="wide">SRT 별도 저장</button>
+<small>음원, 커버와 가사의 사용 권한을 확인하세요. 출력은 기기의 Movies/Jogic 폴더에 저장돼요.</small>
+</section>
+</fieldset>
+<div id="job" class="card" hidden><p id="jobText">처리 중</p><progress id="progress" max="100" value="0"></progress><button id="cancel" class="wide">영상 출력 중단</button></div>
+<div id="notice" hidden></div>
+<dialog id="editBox"><h2>자막 수정</h2><label for="editStart">시작 (초)</label><input id="editStart" type="number" min="0" step=".01">
+<label for="editEnd">끝 (초)</label><input id="editEnd" type="number" min="0" step=".01">
+<label for="editEn">영어</label><textarea id="editEn" maxlength="1000"></textarea>
+<label for="editKo">한글</label><textarea id="editKo" maxlength="1000"></textarea>
+<div class="row"><button id="editCancel">취소</button><button id="editSave" class="primary">적용</button></div></dialog>
+<dialog id="pasteBox"><h2>번역 JSON 붙여넣기</h2><textarea id="pasteText" rows="8" placeholder="번역 결과 JSON"></textarea>
+<div class="row"><button id="pasteCancel">취소</button><button id="pasteApply" class="primary">적용</button></div></dialog>
+<dialog id="askBox"><h2 id="askText"></h2><div class="row"><button id="askNo">취소</button><button id="askYes" class="primary">확인</button></div></dialog>
+<script src="lyrics-core.js"></script><script src="lyrics.js"></script>
+</body></html>

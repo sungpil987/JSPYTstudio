@@ -123,6 +123,7 @@ public class Studio extends Activity {
  File project(String key){if(!key.matches("[0-9]{10,16}"))throw new IllegalArgumentException();return new File(getFilesDir(),key+".json");}
  File audioFile(String id){if(id==null||!id.matches("[a-f0-9-]{36}"))throw new IllegalArgumentException("음성 ID 오류");File folder=new File(getFilesDir(),"audio");folder.mkdirs();return new File(folder,id+".wav");}
  public class Bridge {
+  @JavascriptInterface public void openLyrics(){runOnUiThread(()->{if(!busy&&!bundleBusy&&!autoMedia.busy()&&!neural.busy())startActivity(new Intent(Studio.this,LyricStudio.class));else js("toast('다른 작업 처리 중')");});}
   @JavascriptInterface public String neuralStatus(String voice){return neural.status(voice);}
   @JavascriptInterface public void neuralPrepare(String ticket,String voice){neural.prepare(ticket,voice);}
   @JavascriptInterface public void neuralGenerate(String ticket,String text,String voice,float speed,int quality,float gap,boolean demo){neural.generate(ticket,text,voice,speed,quality,gap,demo);}

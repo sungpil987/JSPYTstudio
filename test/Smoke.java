@@ -85,6 +85,29 @@ public class Smoke extends Instrumentation {
   try(java.io.RandomAccessFile f=new java.io.RandomAccessFile(pcm,"r")){boolean nonzero=false;for(int i=0;i<100;i++)if(f.readShort()!=0){nonzero=true;break;}if(!nonzero)throw new Exception("Music mix is silent");}
   pcm.delete();dest.delete();
  }
+ void checkSong(Activity act)throws Exception{
+  ClassLoader cl=act.getClassLoader();Class<?> video=cl.loadClass("kr.jspyt.studio.SongVideo"),check=cl.loadClass("kr.jspyt.studio.SongAudio$Check"),progress=cl.loadClass("kr.jspyt.studio.Movie$Progress");
+  java.io.File dir=new java.io.File(act.getCacheDir(),"song-smoke");dir.mkdirs();
+  java.io.File source=new java.io.File(dir,"fixture.wav");Class<?> imp=cl.loadClass("kr.jspyt.studio.AudioImport");
+  java.lang.reflect.Method header=imp.getDeclaredMethod("header",java.io.DataOutput.class,long.class);header.setAccessible(true);
+  try(java.io.RandomAccessFile f=new java.io.RandomAccessFile(source,"rw")){
+   f.setLength(0);header.invoke(null,f,48000L);
+   for(int i=0;i<24000;i++)f.writeShort(Short.reverseBytes((short)(9000*Math.sin(i*2*Math.PI*220/24000))));
+  }
+  android.graphics.Bitmap cover=android.graphics.Bitmap.createBitmap(80,80,android.graphics.Bitmap.Config.ARGB_8888);cover.eraseColor(0xff56789a);
+  org.json.JSONObject spec=new org.json.JSONObject().put("width",1280).put("height",720).put("fps",15).put("mode","soft").put("offset",.1)
+   .put("cues",new org.json.JSONArray().put(new org.json.JSONObject().put("start",0).put("end",.8).put("en","Test").put("ko","테스트")));
+  Object noop=java.lang.reflect.Proxy.newProxyInstance(cl,new Class<?>[]{check,progress},(proxy,method,args)->null);
+  java.lang.reflect.Method render=video.getDeclaredMethod("render",java.io.File.class,android.graphics.Bitmap.class,org.json.JSONObject.class,java.io.File.class,check,progress);render.setAccessible(true);
+  try{
+   render.invoke(null,source,cover,spec,dir,noop,noop);
+   android.media.MediaExtractor ex=new android.media.MediaExtractor();
+   try{ex.setDataSource(new java.io.File(dir,"out.mp4").getPath());boolean a=false,v=false;
+    for(int i=0;i<ex.getTrackCount();i++){android.media.MediaFormat f=ex.getTrackFormat(i);String m=f.getString("mime");if(m.startsWith("audio/"))a=true;if(m.startsWith("video/"))v=true;}
+    if(!a||!v)throw new Exception("Song video missing tracks");
+   }finally{ex.release();}
+  }finally{cover.recycle();for(java.io.File f:dir.listFiles())f.delete();dir.delete();}
+ }
  public void onCreate(Bundle b){super.onCreate(b);start();}
  String eval(String code)throws Exception{
   ArrayBlockingQueue<String> q=new ArrayBlockingQueue<>(1);
@@ -144,7 +167,7 @@ public class Smoke extends Instrumentation {
    b.putString("recorded",eval("desc.textContent"));
    eval("renderBox.close();window.removalClip=scene().clip;window.removalAudio=scene().audioId;removeBackground('video')");waitFor("!p.scenes[0].clip && !p.scenes[0].follow && p.scenes[1].clip===window.removalClip && !p.scenes[1].follow && p.scenes[0].audioId===window.removalAudio && !dirty");eval("scene().clip=window.removalClip;scene().duration=2;scene().clipLength=1;scene().start=0;p.scenes[1].follow=true;change();refresh();removeBackground('chain')");waitFor("p.scenes.every(a=>!a.clip) && scene().audioId===window.removalAudio && !dirty");eval("scene().clip=window.removalClip;scene().duration=2;scene().clipLength=1;change();persist();refresh()");b.putString("video_removal","PASS");
    String audio=(String)new org.json.JSONTokener(eval("scene().audioId")).nextValue();Class<?> vb=act.getClassLoader().loadClass("kr.jspyt.studio.VoiceBatch");java.lang.reflect.Method split=vb.getDeclaredMethod("splitFile",act.getClass(),java.io.File.class,String.class);split.setAccessible(true);org.json.JSONArray parts=(org.json.JSONArray)split.invoke(null,act,new java.io.File(app.getFilesDir(),"audio/"+audio+".wav"),"{\"weights\":[1,1]}");if(parts.length()!=2)throw new Exception("Voice split failed");b.putString("voice_split","PASS");
-   Class<?> bc=act.getClassLoader().loadClass("kr.jspyt.studio.BundleIO");java.lang.reflect.Method write=bc.getDeclaredMethod("write",act.getClass(),String.class,java.io.OutputStream.class),restore=bc.getDeclaredMethod("restore",act.getClass(),java.io.InputStream.class);write.setAccessible(true);restore.setAccessible(true);String payload=(String)new org.json.JSONTokener(eval("packed()")).nextValue();java.io.ByteArrayOutputStream archive=new java.io.ByteArrayOutputStream();write.invoke(null,act,payload,archive);String imported=(String)restore.invoke(null,act,new java.io.ByteArrayInputStream(archive.toByteArray()));waitFor("JSON.parse(phone.read('"+imported+"')).scenes.length===2");b.putString("backup","PASS");eval("renderBox.close();goHome();start({title:'60fps test',fps:60,audio:false,scenes:[{type:6,blank:true,seconds:1,caption:'60 fps'}]})");waitFor("p.fps===60");if("true".equals(eval("phone.supportsRate(1280,720,60)"))){eval("output();begin(false)");waitFor("!running && desc.textContent.startsWith('Movies/')");b.putString("fps60",eval("desc.textContent"));}else b.putString("fps60","encoder unsupported");checkSentenceTiming(act);b.putString("sentence_timing","PASS");b.putString("verification","PASS");finish(-1,b);
+   Class<?> bc=act.getClassLoader().loadClass("kr.jspyt.studio.BundleIO");java.lang.reflect.Method write=bc.getDeclaredMethod("write",act.getClass(),String.class,java.io.OutputStream.class),restore=bc.getDeclaredMethod("restore",act.getClass(),java.io.InputStream.class);write.setAccessible(true);restore.setAccessible(true);String payload=(String)new org.json.JSONTokener(eval("packed()")).nextValue();java.io.ByteArrayOutputStream archive=new java.io.ByteArrayOutputStream();write.invoke(null,act,payload,archive);String imported=(String)restore.invoke(null,act,new java.io.ByteArrayInputStream(archive.toByteArray()));waitFor("JSON.parse(phone.read('"+imported+"')).scenes.length===2");b.putString("backup","PASS");eval("renderBox.close();goHome();start({title:'60fps test',fps:60,audio:false,scenes:[{type:6,blank:true,seconds:1,caption:'60 fps'}]})");waitFor("p.fps===60");if("true".equals(eval("phone.supportsRate(1280,720,60)"))){eval("output();begin(false)");waitFor("!running && desc.textContent.startsWith('Movies/')");b.putString("fps60",eval("desc.textContent"));}else b.putString("fps60","encoder unsupported");checkSentenceTiming(act);b.putString("sentence_timing","PASS");checkSong(act);b.putString("jogic_video","PASS");b.putString("verification","PASS");finish(-1,b);
   }catch(Throwable e){b.putString("error",android.util.Log.getStackTraceString(e));finish(0,b);}
  }
 }

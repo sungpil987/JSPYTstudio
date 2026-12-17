@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict'),c=require('../assets/lyrics-core.js');
+let l=c.parseLrc('[offset:100]\n[00:01.10][00:03.10]Hello\n[00:05.00]World',8);
+assert.equal(l.length,3);assert.equal(l[0].start,1);assert.equal(l[1].end,4.9);assert.equal(c.at(l,3.5),1);
+assert.equal(c.at(l,.5),-1);assert.equal(c.at(l,1.5,.5),0);
+let s=c.parseSrt('1\n00:00:01,000 --> 00:00:02,500\nHello\n안녕\n\n2\n00:00:03,000 --> 00:00:04,000\nWorld',5);
+assert.deepEqual(s[0],{start:1,end:2.5,en:'Hello',ko:'안녕'});
+assert.match(c.srt(s,{english:true,korean:true,offset:1},5),/00:00:02,000 --> 00:00:03,500/);
+assert.deepEqual(c.translations('{"translations":[{"id":0,"ko":"안녕"}]}',[s[0]]),['안녕']);
+assert.throws(()=>c.translations('{"translations":[{"id":1,"ko":"안녕"}]}',[s[0]]));
+assert.equal(c.parseLrc('[00:01.00]A\n[00:01.00]B',3)[0].en,'A / B');
+console.log('Lyrics core tests passed');

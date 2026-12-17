@@ -1,6 +1,7 @@
 set -eu
 node test/sentences.test.js
 node test/subtitles.test.js
+node test/lyrics.test.js
 node --check assets/sentences.js
 B="$ANDROID_HOME/build-tools/35.0.0"
 J="$ANDROID_HOME/platforms/android-35/android.jar"
