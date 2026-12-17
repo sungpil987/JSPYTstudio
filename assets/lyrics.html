@@ -1,12 +1,15 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; media-src 'self'; connect-src 'none'">
 <title>Jogic 가사해석</title>
 <style>
 *{box-sizing:border-box}body{margin:0 auto;background:#101722;color:#f1f4f7;font:15px/1.5 system-ui,sans-serif;max-width:760px;padding:0 14px 40px}
 h1,h2,h3,p{margin:7px 0}h1{font-size:23px}h2{font-size:19px}h3{font-size:16px}small,.muted{color:#adbdcd;font-size:13px}header,.row{display:flex;align-items:center;gap:8px}header{min-height:52px}header h1{flex:1}
 .card{background:#192635;border:1px solid #34465a;border-radius:16px;padding:14px;margin:12px 0}button,input,select,textarea{font:inherit;color:inherit;background:#243346;border:1px solid #3b5067;border-radius:10px;padding:10px}button{font-weight:600;cursor:pointer}button:disabled{opacity:.5}button.primary{background:#91d7e7;color:#10202a;border-color:#91d7e7}.row>*{flex:1;min-width:0}.wide{width:100%;margin:5px 0}
 label{display:block;margin:10px 0 4px;color:#bdccda;font-size:13px}input,textarea,select{width:100%;min-width:0}input[type=checkbox]{width:auto;accent-color:#91d7e7}input[type=range]{padding:0;accent-color:#91d7e7}textarea{resize:vertical;min-height:72px}
-#monitor{position:sticky;top:0;background:#101722;z-index:2;padding-bottom:7px;border-bottom:1px solid #34465a}#preview{width:100%;aspect-ratio:16/9;object-fit:contain;background:#111a23;border-radius:12px;display:block}#monitor button{flex:none;padding:8px 12px}#clock{font-variant-numeric:tabular-nums;white-space:nowrap}
+#monitor{position:sticky;top:0;background:#101722;z-index:2;padding-bottom:7px;border-bottom:1px solid #34465a}#preview{width:100%;aspect-ratio:16/9;object-fit:contain;background:#111a23;border-radius:12px;display:block}#monitor button{flex:none;padding:8px 12px}
+#videoStage{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden}
+#backdropVideo,#videoOverlay{position:absolute;inset:0;width:100%;height:100%}
+#backdropVideo{object-fit:cover}#videoOverlay{pointer-events:none}#clock{font-variant-numeric:tabular-nums;white-space:nowrap}
 fieldset{border:0;padding:0;margin:0;min-width:0}.candidate,.cue{border-bottom:1px solid #35475a;padding:9px 0;overflow-wrap:anywhere}.cue button,.candidate button{width:100%;text-align:left}.cue small,.candidate small{display:block}.active{border-color:#91d7e7;background:#254050}
 #notice{position:sticky;bottom:0;background:#e2eff4;color:#11202a;border-radius:10px;padding:10px;z-index:4;overflow-wrap:anywhere}
 dialog{border:1px solid #40566d;border-radius:16px;background:#192635;color:#f1f4f7;width:92%;max-width:480px}dialog::backdrop{background:#000a}progress{width:100%;accent-color:#91d7e7}summary{cursor:pointer;font-weight:600}[hidden]{display:none!important}.check{display:flex;gap:8px;align-items:center}
@@ -18,6 +21,7 @@ dialog{border:1px solid #40566d;border-radius:16px;background:#192635;color:#f1f
 <header><button id="back">‹ 홈</button><h1>Jogic 가사해석</h1></header>
 <div id="monitor">
 <img id="preview" alt="영상 미리보기">
+<div id="videoStage" hidden><video id="backdropVideo" muted playsinline loop preload="auto"></video><img id="videoOverlay" alt="자막 미리보기"></div>
 <div class="row" style="margin-top:6px"><button id="play">▶</button><input id="seek" type="range" min="0" max="1" step="0.1" value="0"><small id="clock">00:00</small></div>
 </div>
 <fieldset id="controls">
@@ -30,9 +34,13 @@ dialog{border:1px solid #40566d;border-radius:16px;background:#192635;color:#f1f
 <div id="searchInfo" class="muted"></div>
 <div id="lyricsResults"></div><div id="coverResults"></div>
 </section>
-<section class="card"><h2>2. 앨범 커버</h2><p id="coverStatus" class="muted">커버 없음</p>
-<button id="cover" class="wide">기기에서 커버 선택</button>
-<label for="mode">16:9 배경</label><select id="mode"><option value="soft">중앙 커버 + 부드러운 확장</option><option value="crop">화면 가득 자르기</option><option value="fit">원본 비율 + 단색 여백</option></select>
+<section class="card"><h2>2. 앨범 커버 / 배경 영상</h2><p id="coverStatus" class="muted">커버 없음</p>
+<div class="row"><button id="cover">기기에서 커버 선택</button><button id="video">기기에서 영상 선택</button></div>
+<p id="videoStatus" class="muted">배경 영상 없음</p>
+<div class="row"><button id="useCover">커버 사용</button><button id="useVideo">영상 사용</button></div>
+<small>짧은 영상은 음원 끝까지 자동 반복돼요. 영상의 소리는 사용하지 않아요.</small>
+<label for="mode">커버 16:9 배경</label><select id="mode"><option value="soft">중앙 커버 + 부드러운 확장</option><option value="crop">화면 가득 자르기</option><option value="fit">원본 비율 + 단색 여백</option></select>
+<label for="videoMode">배경 영상 화면 비율</label><select id="videoMode"><option value="crop">화면 가득 · 중앙 자르기</option><option value="fit">원본 비율 · 검은 여백</option></select>
 </section>
 <section class="card"><h2>3. 자막과 번역</h2>
 <button id="import" class="wide">SRT / LRC 파일 가져오기</button>

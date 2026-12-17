@@ -13,9 +13,13 @@ final class StreamFrames implements AutoCloseable {
  long lastRequest=-1,lastFrame=-1;boolean inputDone,outputDone;
  int rotation;boolean fullRange,bt709;
  StreamFrames(Context c,String id,int rotation)throws Exception{
+  this(c,Uri.parse(Footage.link(c,id)),rotation);
+ }
+ StreamFrames(File file,int rotation)throws Exception{this(null,Uri.fromFile(file),rotation);}
+ private StreamFrames(Context c,Uri u,int rotation)throws Exception{
   this.rotation=((rotation%360)+360)%360;
   try{
-   extractor=new MediaExtractor();Uri u=Uri.parse(Footage.link(c,id));
+   extractor=new MediaExtractor();
    if("file".equals(u.getScheme()))extractor.setDataSource(u.getPath());else extractor.setDataSource(c,u,null);
    MediaFormat f=null;int track=-1;
    for(int i=0;i<extractor.getTrackCount();i++){MediaFormat t=extractor.getTrackFormat(i);String m=t.getString(MediaFormat.KEY_MIME);if(m!=null&&m.startsWith("video/")){track=i;f=t;break;}}

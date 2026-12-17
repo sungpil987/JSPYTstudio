@@ -134,3 +134,6 @@ Uses ONNX Runtime Android 1.23.1, pinned archived Supertonic 3 weights (aafc6e32
 - 빠른 출력에서 720p·15fps를 선택할 수 있습니다. 움직임의 부드러움은 줄어듭니다.
 - 출력 음악은 파일을 조금씩 읽어 혼합합니다. 영상 배경은 지원되는 기기에서 순차 디코딩하고, 지원되지 않으면 기존 방식으로 처리합니다. 픽셀 변환과 인코더 입력도 개선했습니다. 실제 속도는 기기와 영상에 따라 달라집니다.
 - 4.5는 별도 앱입니다. 기존 4.4에서 ZIP 전체 백업 후 4.5에서 복원하세요. ZIP 전체 용량 한도는 2GB입니다.
+
+## Jogic 4.9.6 video background
+In Jogic 가사해석 → 앨범 커버 / 배경 영상, choose a video from the device or switch between a saved cover and video. Video sound is muted. The song determines the output length, and short backgrounds repeat automatically from the beginning. Longer backgrounds are cut at the song end. Choose center crop or fit with black bars. MP4/H.264 is recommended for compatibility. Imported background videos can be up to 1 GB and are copied into app storage. Export speed depends on the device and source codec. This build installs separately as clean496.

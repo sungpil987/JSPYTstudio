@@ -84,7 +84,7 @@ final class SongVideo {
   }return out;
  }
  static void draw(Canvas c,Bitmap base,int w,int h,Style style,int index){
-  c.drawBitmap(base,0,0,null);if(index<0)return;
+  if(base!=null)c.drawBitmap(base,0,0,null);if(index<0)return;
   Cue cue=style.cues.get(index);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
   ArrayList<String> lines=new ArrayList<>();ArrayList<Boolean> en=new ArrayList<>();
   float size=h*style.size,marginX=w*.055f;
@@ -112,6 +112,9 @@ final class SongVideo {
   render(audio,cover,spec,work,check,progress,null);
  }
  static void render(File audio,Bitmap cover,JSONObject spec,File work,SongAudio.Check check,Movie.Progress progress,Typeface font)throws Exception{
+  render(audio,cover,null,spec,work,check,progress,font);
+ }
+ static void render(File audio,Bitmap cover,File video,JSONObject spec,File work,SongAudio.Check check,Movie.Progress progress,Typeface font)throws Exception{
   Style style=new Style(spec,font);int w=spec.optInt("width",1280),h=spec.optInt("height",720),fps=spec.optInt("fps",15);
   if(!((w==1280&&h==720)||(w==1920&&h==1080))||!(fps==15||fps==24||fps==30))throw new IOException("출력 설정 오류");
   progress.check(1);SongAudio.Pcm pcm=SongAudio.decode(audio,new File(work,"song.pcm"),check);
@@ -121,9 +124,11 @@ final class SongVideo {
   vf.setInteger(MediaFormat.KEY_BIT_RATE,w>1280?9000000:4500000);vf.setInteger(MediaFormat.KEY_FRAME_RATE,fps);vf.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,4);
   MediaFormat af=MediaFormat.createAudioFormat("audio/mp4a-latm",pcm.rate,pcm.channels);
   af.setInteger(MediaFormat.KEY_AAC_PROFILE,MediaCodecInfo.CodecProfileLevel.AACObjectLC);af.setInteger(MediaFormat.KEY_BIT_RATE,pcm.channels==2?192000:96000);
-  Bitmap base=background(cover,w,h,style.mode),frameBitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+  Bitmap base=video==null?background(cover,w,h,style.mode):null,frameBitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+  SongBackdrop.Reader moving=null;long lastStamp=Long.MIN_VALUE;
   MediaMuxer mux=null;Movie.Track v=null,a=null;
   try(InputStream in=new BufferedInputStream(new FileInputStream(pcm.file),65536)){
+   if(video!=null)moving=new SongBackdrop.Reader(video);
    mux=new MediaMuxer(new File(work,"out.mp4").getPath(),MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
    v=new Movie.Track(vf);a=new Movie.Track(af);
    int total=(int)Math.ceil(pcm.seconds()*fps),frame=0,lastCue=Integer.MIN_VALUE,lastPct=-1;
@@ -137,7 +142,13 @@ final class SongVideo {
      moved=true;v.inputDone=frame>=total;
      if(!v.inputDone){
       int cue=style.at(frame/(double)fps);
-      if(cue!=lastCue){draw(canvas,base,w,h,style,cue);yuv=Movie.yuv(frameBitmap,w,h,yuv,rgb);lastCue=cue;}
+      if(moving!=null){
+       Bitmap picture=moving.frame(frame*1000000L/fps,w,h);
+       if(cue!=lastCue||moving.stamp!=lastStamp){
+        SongBackdrop.drawVideo(canvas,picture,w,h,spec.optString("videoMode","crop"));
+        draw(canvas,null,w,h,style,cue);yuv=Movie.yuv(frameBitmap,w,h,yuv,rgb);lastCue=cue;lastStamp=moving.stamp;
+       }
+      }else if(cue!=lastCue){draw(canvas,base,w,h,style,cue);yuv=Movie.yuv(frameBitmap,w,h,yuv,rgb);lastCue=cue;}
       Movie.fill(v.c.getInputImage(slot),yuv,w,h);
      }
      v.c.queueInputBuffer(slot,0,v.inputDone?0:w*h*3/2,frame*1000000L/fps,v.inputDone?MediaCodec.BUFFER_FLAG_END_OF_STREAM:0);
@@ -155,7 +166,7 @@ final class SongVideo {
    }
    mux.stop();progress.check(99);
   }finally{
-   if(a!=null)a.c.release();if(v!=null)v.c.release();if(mux!=null)mux.release();base.recycle();frameBitmap.recycle();
+   if(a!=null)a.c.release();if(v!=null)v.c.release();if(mux!=null)mux.release();if(moving!=null)moving.close();if(base!=null)base.recycle();frameBitmap.recycle();
   }
  }
 }

@@ -8,8 +8,9 @@ node test/lyrics-pairs.test.js
 node --check assets/sentences.js
 B="$ANDROID_HOME/build-tools/35.0.0"
 J="$ANDROID_HOME/platforms/android-35/android.jar"
-mkdir -p build/test/classes
-"$B/aapt2" link -I "$J" --manifest test/AndroidManifest.xml -o build/test/base.apk
+mkdir -p build/test/classes build/test/assets
+ffmpeg -hide_banner -loglevel error -y -f lavfi -i "color=c=red:s=160x90:r=15:d=0.8" -vf "drawbox=x=0:y=0:w=iw:h=ih:color=blue:t=fill:enable='gte(t,0.4)'" -c:v libx264 -pix_fmt yuv420p -movflags +faststart build/test/assets/backdrop.mp4
+"$B/aapt2" link -I "$J" --manifest test/AndroidManifest.xml -A build/test/assets -o build/test/base.apk
 javac --release 8 -classpath "$J" -d build/test/classes test/Smoke.java
 jar cf build/test/test.jar -C build/test/classes .
 "$B/d8" --lib "$J" --min-api 29 --output build/test build/test/test.jar
@@ -27,7 +28,7 @@ if [ "${GITHUB_ACTIONS:-}" = "true" ] && [ "$(adb shell getprop ro.kernel.qemu |
 fi
 adb install --no-incremental JSPYT-Studio.apk
 adb install --no-incremental build/test.apk
-adb shell pm grant kr.jspyt.studio.clean495 android.permission.RECORD_AUDIO
+adb shell pm grant kr.jspyt.studio.clean496 android.permission.RECORD_AUDIO
 adb logcat -c
 adb shell am instrument -w kr.jspyt.test/.Smoke | tee build/result.txt
 adb logcat -d -t 2000 | grep -E 'chromium|FATAL EXCEPTION|kr.jspyt|MediaCodec|CodecException' | tail -45 || true

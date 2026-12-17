@@ -1,10 +1,11 @@
 'use strict';
 const $=id=>document.getElementById(id),C=LyricsCore;
-const defaults={artist:'',title:'',mode:'soft',offset:0,english:true,korean:true,italic:true,color:'#ffd632',size:.038,margin:.055,opacity:.5,resolution:'720',fps:'15',cues:[]};
+const defaults={artist:'',title:'',mode:'soft',videoMode:'crop',offset:0,english:true,korean:true,italic:true,color:'#ffd632',size:.038,margin:.055,opacity:.5,resolution:'720',fps:'15',cues:[]};
 let data={...defaults,cues:[]},duration=0,audioName='',hasCover=false,busy=false,playing=false,at=0,active=-999,saveTimer,previewTimer,noticeTimer,searchResult=null,shown=40,editing=-1,pendingSearch=false,answer=null;
+let hasVideo=false,backdrop='cover',videoName='',videoDuration=0,videoToken='',videoReady=false,videoFailed=false,videoSrc='',lastVideoPreview=0;
 let timingIndex=-1,timingCues=null,timingHistory=[];
 const T=LyricsTiming;
-const keys=['artist','title','mode','offset','english','korean','italic','color','size','margin','opacity','resolution','fps'];
+const keys=['artist','title','mode','videoMode','offset','english','korean','italic','color','size','margin','opacity','resolution','fps'];
 function notify(msg){if(!msg)return;$('notice').textContent=msg;$('notice').hidden=false;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').hidden=true,4200)}
 function ask(msg){return new Promise(resolve=>{answer=resolve;$('askText').textContent=msg;$('askBox').showModal()})}
 function finishAsk(v){$('askBox').close();let f=answer;answer=null;if(f)f(v)}
@@ -15,17 +16,71 @@ function syncFields(){for(let k of keys)data[k]=val(k);data.offset=C.clamp(Numbe
 function save(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>Song.save(JSON.stringify(data)),350)}
 function time(t){let m=Math.floor(Math.max(0,t)/60),s=Math.floor(Math.max(0,t)%60);return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')}
 function spec(){let h=+data.resolution;return {...data,cues:timingCues||data.cues,width:h===1080?1920:1280,height:h,fps:+data.fps}}
+const videoEl=$('backdropVideo');
+videoEl.muted=true;
+function syncVideo(force=false){
+ let moving=backdrop==='video'&&hasVideo;
+ if(!moving){
+  if(!videoEl.paused)videoEl.pause();
+  $('videoStage').hidden=true;$('preview').hidden=false;return;
+ }
+ if(videoSrc!==videoToken){
+  videoSrc=videoToken;videoReady=false;videoFailed=false;
+  videoEl.src='/backdrop?v='+encodeURIComponent(videoToken);videoEl.load();
+ }
+ videoEl.style.objectFit=data.videoMode==='fit'?'contain':'cover';
+ $('videoStage').hidden=!videoReady||videoFailed;$('preview').hidden=videoReady&&!videoFailed;
+ if(!videoReady||videoFailed)return;
+ let length=Number.isFinite(videoEl.duration)&&videoEl.duration>0?videoEl.duration:videoDuration/1000;
+ if(length>0){
+  let target=Math.max(0,at)%length,dist=Math.abs(videoEl.currentTime-target);
+  dist=Math.min(dist,Math.max(0,length-dist));
+  if(force||dist>.38)try{videoEl.currentTime=Math.min(target,Math.max(0,length-.001))}catch(e){}
+ }
+ if(playing&&!busy&&videoEl.paused){let promise=videoEl.play();if(promise)promise.catch(()=>{})}
+ else if((!playing||busy)&&!videoEl.paused)videoEl.pause();
+}
+videoEl.addEventListener('loadeddata',()=>{videoReady=true;videoFailed=false;syncVideo(true);preview(true)});
+videoEl.addEventListener('error',()=>{if(backdrop!=='video')return;videoFailed=true;videoReady=false;syncVideo();preview(true)});
+function setBackdropState(o){
+ if('cover' in o)hasCover=!!o.cover;
+ hasVideo=!!o.video;backdrop=o.backdrop==='video'&&hasVideo?'video':'cover';
+ videoName=o.videoName||'';videoDuration=o.videoDuration||0;videoToken=o.videoToken||'';
+ syncVideo(true);status();preview(true);
+}
 function preview(force=false){
- let idx=C.at(timingCues||data.cues,at,data.offset);if(!force&&idx===active)return;active=idx;
- clearTimeout(previewTimer);previewTimer=setTimeout(()=>{try{
+ let idx=C.at(timingCues||data.cues,at,data.offset),moving=backdrop==='video'&&hasVideo;
+ let need=force||idx!==active;
+ if(moving){
+  syncVideo(force);
+  if(videoReady&&!videoFailed){
+   if(need){
+    active=idx;clearTimeout(previewTimer);previewTimer=setTimeout(()=>{try{
+     let png=Song.overlay(JSON.stringify(spec()),Math.round(at*1000));
+     if(png)$('videoOverlay').src='data:image/png;base64,'+png;
+    }catch(e){notify('자막 미리보기 실패')}},30);
+   }
+   if($('timingBox').open&&(force||Date.now()-lastVideoPreview>650))timingVideoPreview();
+   return;
+  }
+  if(!need&&Date.now()-lastVideoPreview<750)return;
+  lastVideoPreview=Date.now();
+ }else if(!need)return;
+ active=idx;clearTimeout(previewTimer);previewTimer=setTimeout(()=>{try{
   let jpg=Song.preview(JSON.stringify(spec()),Math.round(at*1000));if(jpg){let src='data:image/jpeg;base64,'+jpg;$('preview').src=src;if($('timingBox').open)$('timingPreview').src=src}
  }catch(e){notify('미리보기 실패')}},50);
 }
+function timingVideoPreview(){
+ lastVideoPreview=Date.now();
+ try{let jpg=Song.preview(JSON.stringify(spec()),Math.round(at*1000));if(jpg)$('timingPreview').src='data:image/jpeg;base64,'+jpg}catch(e){}
+}
 function status(){ $('audioName').textContent=duration?audioName+' · '+time(duration):'아직 선택한 음원이 없어요.';
- $('coverStatus').textContent=hasCover?'커버 적용됨':'커버 없음 · 검색하거나 기기에서 선택하세요.';
- $('cueCount').textContent=data.cues.length?data.cues.length+'개 자막 · 한글 '+data.cues.filter(c=>c.ko.trim()).length+'개':'자막 없음';
+ $('coverStatus').textContent=(hasCover?'커버 있음':'커버 없음')+(backdrop==='cover'&&hasCover?' · 사용 중':'');
+ $('videoStatus').textContent=hasVideo?videoName+' · '+time(videoDuration/1000)+(backdrop==='video'?' · 사용 중':''):'배경 영상 없음';
+ $('useCover').disabled=!hasCover||backdrop==='cover';$('useVideo').disabled=!hasVideo||backdrop==='video';
  $('seek').max=Math.max(1,duration);$('seek').value=at;$('clock').textContent=time(at)+' / '+time(duration);
  $('play').textContent=playing?'Ⅱ':'▶';$('play').disabled=busy||!duration;
+ syncVideo();
  if($('timingBox').open){$('timingSeek').max=Math.max(1,duration);$('timingSeek').value=at;$('timingClock').textContent=clockTime(at);$('timingPlay').textContent=playing?'Ⅱ':'▶'}
 }
 function lock(b,label='처리 중'){busy=b;$('controls').disabled=b;$('job').hidden=!b;$('jobText').textContent=label;$('progress').value=0;$('cancel').hidden=label!=='영상 출력';status()}
@@ -152,6 +207,9 @@ for(let k of keys){$(k).addEventListener('input',()=>{syncFields();save();if(k==
 $('back').onclick=()=>{syncFields();Song.save(JSON.stringify(data));Song.close()};
 $('audio').onclick=async()=>{if(duration&&!(await ask('새 음원을 고르면 기존 커버와 자막이 교체돼요. 계속할까요?')))return;Song.pause();playing=false;Song.pickAudio()};
 $('cover').onclick=()=>Song.pickCover();
+$('video').onclick=()=>Song.pickVideo();
+$('useCover').onclick=()=>Song.backdrop('cover');
+$('useVideo').onclick=()=>Song.backdrop('video');
 $('import').onclick=()=>Song.pickSubs();
 function search(){if(!duration)return notify('먼저 음원을 선택하세요');if(!data.artist.trim()||!data.title.trim())return notify('아티스트와 곡 제목을 입력하세요');
  syncFields();save();lock(true,'검색');Song.search(data.artist.trim(),data.title.trim());
@@ -313,7 +371,7 @@ $('translate').onclick=async()=>{
 };
 $('saveSrt').onclick=()=>{if(!data.cues.length)return notify('자막이 없어요');let text=C.srt(data.cues,data,duration);Song.saveSubs(text,(data.title||'Jogic')+'.srt')};
 $('render').onclick=async()=>{
- syncFields();if(!duration||!hasCover)return notify('음원과 커버가 필요해요');
+ syncFields();if(!duration||(!hasCover&&!(hasVideo&&backdrop==='video')))return notify('음원과 커버 또는 배경 영상이 필요해요');
  if(!data.cues.length||(!data.english&&!data.korean))return notify('자막과 표시할 언어를 선택하세요');
  if(data.korean&&data.cues.some(c=>c.en&&!c.ko&&!c.translated))return notify('한글이 없는 자막을 번역하거나 한글 표시를 꺼 주세요');
  if(!(await ask('현재 설정으로 MP4를 만들까요?')))return;
@@ -344,7 +402,7 @@ function songEvent(type,raw){
  if(type==='idle'){lock(false);if(pendingSearch){pendingSearch=false;setTimeout(search,250)}return}
  if(type==='error'){notify(o.message);return}
  if(type==='audio'){
-  duration=o.duration/1000;audioName=o.name;hasCover=JSON.parse(Song.state()).cover;clearPairUndo();data.cues=[];searchResult=null;shown=40;
+  duration=o.duration/1000;audioName=o.name;setBackdropState(JSON.parse(Song.state()));clearPairUndo();data.cues=[];searchResult=null;shown=40;
   let stem=o.name.replace(/\.[^.]+$/,''),parts=stem.split(/\s+[-–—]\s+/);
   data.artist=o.artist|| (parts.length>1?parts[0]:'');data.title=o.title||(parts.length>1?parts.slice(1).join(' - '):stem);
   at=0;playing=false;setFields();list();save();status();preview(true);
@@ -352,6 +410,7 @@ function songEvent(type,raw){
   pendingSearch=!!(data.artist&&data.title);notify('음원 가져오기 완료');return;
  }
  if(type==='search'){results(o);return}
+ if(type==='backdrop'){setBackdropState(o);notify(o.backdrop==='video'?'배경 영상 적용 완료':'커버 적용 완료');return}
  if(type==='cover'){hasCover=true;status();preview(true);notify(o.message);return}
  if(type==='font'){setFontName(o.name);preview(true);notify(o.name?'폰트 적용 완료':'기본 폰트 적용 완료');return}
  if(type==='subfile'){try{let rows=C.parse(o.text,duration);if(!rows.length)throw Error('시간 표시 자막을 찾지 못했어요');if(data.cues.length){ask('기존 자막을 가져온 파일로 바꿀까요?').then(ok=>{if(ok){try{applyCues(rows)}catch(e){notify(e.message)}}})}else applyCues(rows)}catch(e){notify(e.message)}return}
@@ -362,6 +421,7 @@ function songEvent(type,raw){
 try{
  let state=JSON.parse(Song.state());duration=(state.duration||0)/1000;audioName=state.name||'';hasCover=!!state.cover;
  setFontName(state.fontName||'');
+ setBackdropState(state);
  if(state.draft){let old=JSON.parse(state.draft);data={...defaults,...old,cues:Array.isArray(old.cues)?old.cues:[]}}
  if(!duration)data.cues=[];else data.cues=normalize(data.cues);
  setFields();list();status();preview(true);
