@@ -1,9 +1,29 @@
 (function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./lyrics-align.js'):root.LyricsAlign);if(typeof module==='object'&&module.exports)module.exports=api;else root.LyricsPairs=api})(typeof globalThis!=='undefined'?globalThis:this,function(align){
  'use strict';
  const hasKo=s=>/[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(s);
+ // Accept both English\nKorean and English Korean on the same physical line.
+ // A Korean line may contain English names, so only split when English precedes
+ // the first Korean character and looks like a separate source phrase.
+ function splitInline(line){
+  let k=line.search(/[가-힣ㄱ-ㅎㅏ-ㅣ]/);
+  if(k<=0)return [line];
+  let tokenStart=k;
+  while(tokenStart>0&&!/\s/.test(line[tokenStart-1]))tokenStart--;
+  let tokenPrefix=line.slice(tokenStart,k),before=line.slice(0,tokenStart).trim();
+  let cut=k;
+  // Keep a leading number or bracket with the Korean translation.
+  if(/[A-Za-z]/.test(before)&&(/^[\d.,'"“‘(\[+-]*$/.test(tokenPrefix)||/^[A-Z][A-Z0-9.-]{1,8}$/.test(tokenPrefix)))cut=tokenStart;
+  let en=line.slice(0,cut).trim().replace(/\s+[|｜/：:–—-]\s*$/,'').trim();
+  let ko=line.slice(cut).trim();
+  if(!/[A-Za-z]/.test(en)||!hasKo(ko))return [line];
+  // A single mixed token at the start is often a Korean translation
+  // containing an English name, such as "GOAT라면서".
+  if(!/\s/.test(en)&&tokenStart===0&&k===tokenPrefix.length)return [line];
+  return [en,ko];
+ }
  function propose(raw,cues){
   let lines;
-  try{lines=align.parse(raw)}catch{return null}
+  try{lines=align.parse(raw).flatMap(splitInline)}catch{return null}
   if(!lines.length||hasKo(lines[0])||!lines.some(hasKo)||lines.every(hasKo))return null;
   if(!cues.length){
    let rows=[];
@@ -15,7 +35,7 @@
    if(rows.length>1000||rows.some(r=>r.en.length>1000||r.ko.length>1000))throw Error('자막 개수 또는 글자 수가 너무 많아요.');
    return {rows,from:0,to:-1,direct:false,mode:'audio'};
   }
-  let rows=align.plan(raw,cues,true);
+  let rows=align.plan(lines.join('\n'),cues,true);
   if(!rows.length||rows.some(r=>!r.en))return null;
   if(rows.some(r=>r.en.length>1000||r.ko.length>1000))throw Error('한 자막의 글자 수가 너무 길어요.');
   let m=rows.length,n=cues.length;
