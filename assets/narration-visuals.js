@@ -70,7 +70,7 @@ function visualPrompt(x,related=[]){
  return utf8Limit(prompt.slice(0,950),1700);
 }
 function aiSceneUI(x){
- return '<div class="card"><b>더빙 맞춤 AI 영상</b><label>현재 장면 생성 지시문</label><textarea id="aiPrompt" rows="5" maxlength="1200" onchange="scene().aiPrompt=this.value;change()">'+esc(x.aiPrompt||visualPrompt(x))+'</textarea><button class="primary wide" onclick="startAiVideo(false)">이 장면 AI 영상 생성·교체</button><small>Runway API 키가 필요합니다. 생성 요청에는 크레딧이 사용됩니다.</small></div>';
+ return '<div class="card"><b>더빙 맞춤 AI 영상</b><label>현재 장면 생성 지시문</label><textarea id="aiPrompt" rows="5" maxlength="1200" oninput="scene().aiPrompt=this.value;change()">'+esc(x.aiPrompt||visualPrompt(x))+'</textarea><button class="primary wide" onclick="startAiVideo(false)">이 장면 AI 영상 생성·교체</button><small>Runway API 키가 필요합니다. 생성 요청에는 크레딧이 사용됩니다.</small></div>';
 }
 function aiProductionUI(){
  return '<div class="card production"><b>더빙 맞춤 영상</b><h3>AI 영상 생성·적용</h3><p class="dim">더빙과 장면 자료를 바탕으로 16:9 영상을 만듭니다. 생성한 영상은 장면 길이에 맞춰 자동 반복·자르기 됩니다.</p>'+
