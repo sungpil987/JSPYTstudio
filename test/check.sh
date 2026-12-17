@@ -23,7 +23,7 @@ if [ "${GITHUB_ACTIONS:-}" = "true" ] && [ "$(adb shell getprop ro.kernel.qemu |
 fi
 adb install --no-incremental JSPYT-Studio.apk
 adb install --no-incremental build/test.apk
-adb shell pm grant kr.jspyt.studio.auto45 android.permission.RECORD_AUDIO
+adb shell pm grant kr.jspyt.studio.auto46 android.permission.RECORD_AUDIO
 adb logcat -c
 adb shell am instrument -w kr.jspyt.test/.Smoke | tee build/result.txt
 adb logcat -d -t 2000 | grep -E 'chromium|FATAL EXCEPTION|kr.jspyt|MediaCodec|CodecException' | tail -45 || true
