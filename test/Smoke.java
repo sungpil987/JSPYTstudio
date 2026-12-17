@@ -180,8 +180,59 @@ public class Smoke extends Instrumentation {
    }finally{r.release();}
   }finally{java.io.File[] files=dir.listFiles();if(files!=null)for(java.io.File f:files)f.delete();dir.delete();}
  }
+ void checkSongGif(Activity lyric)throws Exception{
+  ClassLoader cl=lyric.getClassLoader();
+  java.io.File dir=new java.io.File(lyric.getCacheDir(),"gif-smoke");dir.mkdirs();
+  java.io.File fixture=new java.io.File(dir,"fixture.gif"),source=new java.io.File(dir,"audio.wav");
+  try(java.io.InputStream in=getContext().getAssets().open("backdrop.gif");java.io.OutputStream out=new java.io.FileOutputStream(fixture)){
+   byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
+  }
+  java.lang.reflect.Method importCover=lyric.getClass().getDeclaredMethod("importCover",android.net.Uri.class);
+  importCover.setAccessible(true);importCover.invoke(lyric,android.net.Uri.fromFile(fixture));
+  waitFor("backdrop==='gif' && hasGif && gifFrames===3 && gifDuration===400");
+  java.lang.reflect.Method preview=lyric.getClass().getDeclaredMethod("preview",String.class,int.class);preview.setAccessible(true);
+  org.json.JSONObject spec=new org.json.JSONObject().put("width",1280).put("height",720).put("fps",15).put("mode","crop")
+   .put("cues",new org.json.JSONArray().put(new org.json.JSONObject().put("start",0).put("end",1.7).put("en","Test").put("ko","테스트")));
+  int[] expected={0,2,1,0,2};
+  int[] times={0,150,350,450,550};
+  for(int i=0;i<times.length;i++){
+   String jpg=(String)preview.invoke(lyric,spec.toString(),times[i]);
+   byte[] b=android.util.Base64.decode(jpg,android.util.Base64.DEFAULT);
+   android.graphics.Bitmap img=android.graphics.BitmapFactory.decodeByteArray(b,0,b.length);
+   if(img==null)throw new Exception("GIF preview missing");
+   int c=img.getPixel(img.getWidth()/2,img.getHeight()/4);img.recycle();checkGifColor(c,expected[i]);
+  }
+  try(java.io.RandomAccessFile f=new java.io.RandomAccessFile(source,"rw")){
+   Class<?> imp=cl.loadClass("kr.jspyt.studio.AudioImport");
+   java.lang.reflect.Method header=imp.getDeclaredMethod("header",java.io.DataOutput.class,long.class);header.setAccessible(true);
+   f.setLength(0);int count=43200;header.invoke(null,f,count*2L);
+   for(int i=0;i<count;i++)f.writeShort(Short.reverseBytes((short)(8000*Math.sin(i*2*Math.PI*220/24000))));
+  }
+  Class<?> video=cl.loadClass("kr.jspyt.studio.SongVideo"),check=cl.loadClass("kr.jspyt.studio.SongAudio$Check"),progress=cl.loadClass("kr.jspyt.studio.Movie$Progress");
+  Object noop=java.lang.reflect.Proxy.newProxyInstance(cl,new Class<?>[]{check,progress},(proxy,method,args)->null);
+  java.lang.reflect.Method render=video.getDeclaredMethod("render",java.io.File.class,android.graphics.Bitmap.class,java.io.File.class,java.io.File.class,org.json.JSONObject.class,java.io.File.class,check,progress,android.graphics.Typeface.class);
+  render.setAccessible(true);
+  try{
+   render.invoke(null,source,null,null,fixture,spec,dir,noop,noop,null);
+   android.media.MediaMetadataRetriever r=new android.media.MediaMetadataRetriever();
+   try{
+    r.setDataSource(new java.io.File(dir,"out.mp4").getPath());
+    long[] us={40000,150000,340000,450000,550000};
+    for(int i=0;i<us.length;i++){
+     android.graphics.Bitmap b=r.getScaledFrameAtTime(us[i],android.media.MediaMetadataRetriever.OPTION_CLOSEST,320,180);
+     if(b==null)throw new Exception("GIF export frame missing");
+     int c=b.getPixel(b.getWidth()/2,b.getHeight()/4);b.recycle();checkGifColor(c,expected[i]);
+    }
+   }finally{r.release();}
+  }finally{java.io.File[] files=dir.listFiles();if(files!=null)for(java.io.File f:files)f.delete();dir.delete();}
+ }
+ void checkGifColor(int c,int channel)throws Exception{
+  int[] rgb={android.graphics.Color.red(c),android.graphics.Color.green(c),android.graphics.Color.blue(c)};
+  if(rgb[channel]<150||rgb[channel]<rgb[(channel+1)%3]+70||rgb[channel]<rgb[(channel+2)%3]+70)
+   throw new Exception("GIF color mismatch "+c+" channel "+channel);
+ }
  void checkPlainPaste()throws Exception{
-  Activity lyric=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean497","kr.jspyt.studio.LyricStudio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+  Activity lyric=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean498","kr.jspyt.studio.LyricStudio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
   java.lang.reflect.Field web=lyric.getClass().getDeclaredField("web");web.setAccessible(true);
   runOnMainSync(()->{try{page=(WebView)web.get(lyric);}catch(Exception e){throw new RuntimeException(e);}});
   waitFor("typeof LyricsCore==='object' && typeof pasteError==='function'");
@@ -230,6 +281,7 @@ public class Smoke extends Instrumentation {
   eval("document.getElementById('timingClose').click();document.querySelector('[data-shift=\"0.1\"]').click()");
   waitFor("!document.getElementById('timingBox').open && data.offset===.1");
   checkSongBackdrop(lyric);
+  checkSongGif(lyric);
   runOnMainSync(lyric::finish);
  }
  public void onCreate(Bundle b){super.onCreate(b);start();}
@@ -245,7 +297,7 @@ public class Smoke extends Instrumentation {
  public void onStart(){
   Bundle b=new Bundle();
   try{
-   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean497","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean498","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
    runOnMainSync(()->page=(WebView)((ViewGroup)((ViewGroup)act.findViewById(android.R.id.content)).getChildAt(0)).getChildAt(0));
    waitFor("typeof startNeural==='function' && typeof startAuto==='function' && !!window.Phone");
    checkMusic(act);b.putString("music_import_preview_long","PASS");
@@ -291,7 +343,7 @@ public class Smoke extends Instrumentation {
    b.putString("recorded",eval("desc.textContent"));
    eval("renderBox.close();window.removalClip=scene().clip;window.removalAudio=scene().audioId;removeBackground('video')");waitFor("!p.scenes[0].clip && !p.scenes[0].follow && p.scenes[1].clip===window.removalClip && !p.scenes[1].follow && p.scenes[0].audioId===window.removalAudio && !dirty");eval("scene().clip=window.removalClip;scene().duration=2;scene().clipLength=1;scene().start=0;p.scenes[1].follow=true;change();refresh();removeBackground('chain')");waitFor("p.scenes.every(a=>!a.clip) && scene().audioId===window.removalAudio && !dirty");eval("scene().clip=window.removalClip;scene().duration=2;scene().clipLength=1;change();persist();refresh()");b.putString("video_removal","PASS");
    String audio=(String)new org.json.JSONTokener(eval("scene().audioId")).nextValue();Class<?> vb=act.getClassLoader().loadClass("kr.jspyt.studio.VoiceBatch");java.lang.reflect.Method split=vb.getDeclaredMethod("splitFile",act.getClass(),java.io.File.class,String.class);split.setAccessible(true);org.json.JSONArray parts=(org.json.JSONArray)split.invoke(null,act,new java.io.File(app.getFilesDir(),"audio/"+audio+".wav"),"{\"weights\":[1,1]}");if(parts.length()!=2)throw new Exception("Voice split failed");b.putString("voice_split","PASS");
-   Class<?> bc=act.getClassLoader().loadClass("kr.jspyt.studio.BundleIO");java.lang.reflect.Method write=bc.getDeclaredMethod("write",act.getClass(),String.class,java.io.OutputStream.class),restore=bc.getDeclaredMethod("restore",act.getClass(),java.io.InputStream.class);write.setAccessible(true);restore.setAccessible(true);String payload=(String)new org.json.JSONTokener(eval("packed()")).nextValue();java.io.ByteArrayOutputStream archive=new java.io.ByteArrayOutputStream();write.invoke(null,act,payload,archive);String imported=(String)restore.invoke(null,act,new java.io.ByteArrayInputStream(archive.toByteArray()));waitFor("JSON.parse(phone.read('"+imported+"')).scenes.length===2");b.putString("backup","PASS");eval("renderBox.close();goHome();start({title:'60fps test',fps:60,audio:false,scenes:[{type:6,blank:true,seconds:1,caption:'60 fps'}]})");waitFor("p.fps===60");if("true".equals(eval("phone.supportsRate(1280,720,60)"))){eval("output();begin(false)");waitFor("!running && desc.textContent.startsWith('Movies/')");b.putString("fps60",eval("desc.textContent"));}else b.putString("fps60","encoder unsupported");checkSentenceTiming(act);b.putString("sentence_timing","PASS");checkSong(act);checkPlainPaste();b.putString("plain_lyric_paste","PASS");b.putString("jogic_video","PASS");b.putString("verification","PASS");finish(-1,b);
+   Class<?> bc=act.getClassLoader().loadClass("kr.jspyt.studio.BundleIO");java.lang.reflect.Method write=bc.getDeclaredMethod("write",act.getClass(),String.class,java.io.OutputStream.class),restore=bc.getDeclaredMethod("restore",act.getClass(),java.io.InputStream.class);write.setAccessible(true);restore.setAccessible(true);String payload=(String)new org.json.JSONTokener(eval("packed()")).nextValue();java.io.ByteArrayOutputStream archive=new java.io.ByteArrayOutputStream();write.invoke(null,act,payload,archive);String imported=(String)restore.invoke(null,act,new java.io.ByteArrayInputStream(archive.toByteArray()));waitFor("JSON.parse(phone.read('"+imported+"')).scenes.length===2");b.putString("backup","PASS");eval("renderBox.close();goHome();start({title:'60fps test',fps:60,audio:false,scenes:[{type:6,blank:true,seconds:1,caption:'60 fps'}]})");waitFor("p.fps===60");if("true".equals(eval("phone.supportsRate(1280,720,60)"))){eval("output();begin(false)");waitFor("!running && desc.textContent.startsWith('Movies/')");b.putString("fps60",eval("desc.textContent"));}else b.putString("fps60","encoder unsupported");checkSentenceTiming(act);b.putString("sentence_timing","PASS");checkSong(act);checkPlainPaste();b.putString("plain_lyric_paste","PASS");b.putString("jogic_video","PASS");b.putString("jogic_gif","PASS");b.putString("verification","PASS");finish(-1,b);
   }catch(Throwable e){b.putString("error",android.util.Log.getStackTraceString(e));finish(0,b);}
  }
 }

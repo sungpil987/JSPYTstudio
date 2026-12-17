@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kr.jspyt.test">
  <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
- <instrumentation android:name="kr.jspyt.test.Smoke" android:targetPackage="kr.jspyt.studio.clean497"/>
+ <instrumentation android:name="kr.jspyt.test.Smoke" android:targetPackage="kr.jspyt.studio.clean498"/>
  <application android:label="Studio test"/>
 </manifest>

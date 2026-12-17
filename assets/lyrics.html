@@ -35,10 +35,11 @@ dialog{border:1px solid #40566d;border-radius:16px;background:#192635;color:#f1f
 <div id="lyricsResults"></div><div id="coverResults"></div>
 </section>
 <section class="card"><h2>2. 앨범 커버 / 배경 영상</h2><p id="coverStatus" class="muted">커버 없음</p>
-<div class="row"><button id="cover">기기에서 커버 선택</button><button id="video">기기에서 영상 선택</button></div>
+<div class="row"><button id="cover">커버 이미지 / GIF 선택</button><button id="video">기기에서 영상 선택</button></div>
+<p id="gifStatus" class="muted">GIF 커버 없음</p>
 <p id="videoStatus" class="muted">배경 영상 없음</p>
-<div class="row"><button id="useCover">커버 사용</button><button id="useVideo">영상 사용</button></div>
-<small>짧은 영상은 음원 끝까지 자동 반복돼요. 영상의 소리는 사용하지 않아요.</small>
+<div class="row"><button id="useCover">이미지 사용</button><button id="useGif">GIF 사용</button><button id="useVideo">영상 사용</button></div>
+<small>GIF와 짧은 영상은 음원 끝까지 자동 반복돼요. 영상의 소리는 사용하지 않아요.</small>
 <label for="mode">커버 16:9 배경</label><select id="mode"><option value="soft">중앙 커버 + 부드러운 확장</option><option value="crop">화면 가득 자르기</option><option value="fit">원본 비율 + 단색 여백</option></select>
 <label for="videoMode">배경 영상 화면 비율</label><select id="videoMode"><option value="crop">화면 가득 · 중앙 자르기</option><option value="fit">원본 비율 · 검은 여백</option></select>
 </section>

@@ -135,8 +135,11 @@ Uses ONNX Runtime Android 1.23.1, pinned archived Supertonic 3 weights (aafc6e32
 - 출력 음악은 파일을 조금씩 읽어 혼합합니다. 영상 배경은 지원되는 기기에서 순차 디코딩하고, 지원되지 않으면 기존 방식으로 처리합니다. 픽셀 변환과 인코더 입력도 개선했습니다. 실제 속도는 기기와 영상에 따라 달라집니다.
 - 4.5는 별도 앱입니다. 기존 4.4에서 ZIP 전체 백업 후 4.5에서 복원하세요. ZIP 전체 용량 한도는 2GB입니다.
 
-## Jogic 4.9.7 video background
-In Jogic 가사해석 → 앨범 커버 / 배경 영상, choose a video from the device or switch between a saved cover and video. Video sound is muted. The song determines the output length, and short backgrounds repeat automatically from the beginning. Longer backgrounds are cut at the song end. Choose center crop or fit with black bars. MP4/H.264 is recommended for compatibility. Imported background videos can be up to 1 GB and are copied into app storage. Export speed depends on the device and source codec. This build installs separately as clean497.
+## Jogic 4.9.8 video background
+In Jogic 가사해석 → 앨범 커버 / 배경 영상, choose a video from the device or switch between a saved cover and video. Video sound is muted. The song determines the output length, and short backgrounds repeat automatically from the beginning. Longer backgrounds are cut at the song end. Choose center crop or fit with black bars. MP4/H.264 is recommended for compatibility. Imported background videos can be up to 1 GB and are copied into app storage. Export speed depends on the device and source codec. This build installs separately as clean498.
 
-## Jogic 4.9.7 inline lyric paste
-The paste dialog accepts English and Korean on the same line or on separate lines, with optional blank lines. The importer splits mixed lines before matching existing timed cues. Repeated lines and English-only adlibs are retained. When timings differ, review the proposed range before applying. This build installs separately as clean497.
+## Jogic 4.9.8 inline lyric paste
+The paste dialog accepts English and Korean on the same line or on separate lines, with optional blank lines. The importer splits mixed lines before matching existing timed cues. Repeated lines and English-only adlibs are retained. When timings differ, review the proposed range before applying. This build installs separately as clean498.
+
+## Jogic 4.9.8 animated GIF covers
+Choose a GIF with the cover image picker. GIF frames play against the song clock in preview and are composited into the exported MP4, repeating until the song ends. The cover crop, fit and soft expansion settings also apply to GIFs. Static covers and background videos remain selectable. GIF files are limited to 50 MB, 4096 pixels per side, 8.4 megapixels and 2000 frames. This build installs separately as clean498.

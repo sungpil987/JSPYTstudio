@@ -38,34 +38,46 @@ final class SongVideo {
   float scale=Math.max(w/b.getWidth(),h/b.getHeight()),cw=w/scale,ch=h/scale;
   return new RectF((b.getWidth()-cw)/2,(b.getHeight()-ch)/2,(b.getWidth()+cw)/2,(b.getHeight()+ch)/2);
  }
- static Bitmap background(Bitmap cover,int w,int h,String mode){
-  Bitmap result=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(result);
-  Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
-  if(cover==null){canvas.drawColor(0xff141923);return result;}
-  if("crop".equals(mode)){
-   RectF r=crop(cover,w,h);canvas.drawBitmap(cover,new Rect((int)r.left,(int)r.top,(int)r.right,(int)r.bottom),new Rect(0,0,w,h),paint);return result;
-  }
-  canvas.drawColor(0xff151a22);
-  if(!"fit".equals(mode)){
-   int sw=64,sh=36;Bitmap small=Bitmap.createBitmap(sw,sh,Bitmap.Config.ARGB_8888);Canvas sc=new Canvas(small);RectF r=crop(cover,sw,sh);
-   sc.drawBitmap(cover,new Rect((int)r.left,(int)r.top,(int)r.right,(int)r.bottom),new Rect(0,0,sw,sh),paint);
-   int[] pix=new int[sw*sh],tmp=new int[pix.length];small.getPixels(pix,0,sw,0,0,sw,sh);
-   for(int pass=0;pass<3;pass++){
-    for(int y=0;y<sh;y++)for(int x=0;x<sw;x++){int rr=0,gg=0,bb=0,n=0;
-     for(int dy=-2;dy<=2;dy++)for(int dx=-2;dx<=2;dx++){int c=pix[Math.max(0,Math.min(sh-1,y+dy))*sw+Math.max(0,Math.min(sw-1,x+dx))];rr+=(c>>16)&255;gg+=(c>>8)&255;bb+=c&255;n++;}
-     tmp[y*sw+x]=0xff000000|((rr/n)<<16)|((gg/n)<<8)|(bb/n);
-    }int[] swap=pix;pix=tmp;tmp=swap;
+ static void drawCrop(Canvas c,Bitmap b,int w,int h,Paint p){
+  float scale=Math.max(w/(float)b.getWidth(),h/(float)b.getHeight());
+  float bw=b.getWidth()*scale,bh=b.getHeight()*scale;
+  c.drawBitmap(b,null,new RectF((w-bw)/2,(h-bh)/2,(w+bw)/2,(h+bh)/2),p);
+ }
+ static final class CoverPainter implements AutoCloseable {
+  final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+  Bitmap small;int[] pix,tmp;
+  void draw(Canvas canvas,Bitmap cover,int w,int h,String mode){
+   canvas.drawColor(0xff151a22);if(cover==null)return;
+   if("crop".equals(mode)){
+    drawCrop(canvas,cover,w,h,paint);return;
    }
-   small.setPixels(pix,0,sw,0,0,sw,sh);canvas.drawBitmap(small,null,new Rect(0,0,w,h),paint);small.recycle();
+   if(!"fit".equals(mode)){
+    int sw=64,sh=36;
+    if(small==null){small=Bitmap.createBitmap(sw,sh,Bitmap.Config.ARGB_8888);pix=new int[sw*sh];tmp=new int[pix.length];}
+    Canvas sc=new Canvas(small);sc.drawColor(0xff151a22);drawCrop(sc,cover,sw,sh,paint);
+    small.getPixels(pix,0,sw,0,0,sw,sh);
+    for(int pass=0;pass<3;pass++){
+     for(int y=0;y<sh;y++)for(int x=0;x<sw;x++){int rr=0,gg=0,bb=0,n=0;
+      for(int dy=-2;dy<=2;dy++)for(int dx=-2;dx<=2;dx++){int c=pix[Math.max(0,Math.min(sh-1,y+dy))*sw+Math.max(0,Math.min(sw-1,x+dx))];rr+=(c>>16)&255;gg+=(c>>8)&255;bb+=c&255;n++;}
+      tmp[y*sw+x]=0xff000000|((rr/n)<<16)|((gg/n)<<8)|(bb/n);
+     }int[] swap=pix;pix=tmp;tmp=swap;
+    }
+    small.setPixels(pix,0,sw,0,0,sw,sh);canvas.drawBitmap(small,null,new Rect(0,0,w,h),paint);
+   }
+   float scale=Math.min(w/(float)cover.getWidth(),h/(float)cover.getHeight()),cw=cover.getWidth()*scale,ch=cover.getHeight()*scale;
+   float l=(w-cw)/2,t=(h-ch)/2;RectF dst=new RectF(l,t,l+cw,t+ch);
+   boolean feather=!"fit".equals(mode)&&cw<w*.98f;
+   if(feather){
+    int save=canvas.saveLayer(dst,null);canvas.drawBitmap(cover,null,dst,paint);
+    Paint mask=new Paint(Paint.ANTI_ALIAS_FLAG);mask.setShader(new LinearGradient(l,0,l+cw,0,new int[]{0x00ffffff,0xffffffff,0xffffffff,0x00ffffff},new float[]{0,.10f,.90f,1},Shader.TileMode.CLAMP));
+    mask.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));canvas.drawRect(dst,mask);canvas.restoreToCount(save);
+   }else canvas.drawBitmap(cover,null,dst,paint);
   }
-  float scale=Math.min(w/(float)cover.getWidth(),h/(float)cover.getHeight()),cw=cover.getWidth()*scale,ch=cover.getHeight()*scale;
-  float l=(w-cw)/2,t=(h-ch)/2;RectF dst=new RectF(l,t,l+cw,t+ch);
-  boolean feather=!"fit".equals(mode)&&cw<w*.98f;
-  if(feather){
-   int save=canvas.saveLayer(dst,null);canvas.drawBitmap(cover,null,dst,paint);
-   Paint mask=new Paint(Paint.ANTI_ALIAS_FLAG);mask.setShader(new LinearGradient(l,0,l+cw,0,new int[]{0x00ffffff,0xffffffff,0xffffffff,0x00ffffff},new float[]{0,.10f,.90f,1},Shader.TileMode.CLAMP));
-   mask.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));canvas.drawRect(dst,mask);canvas.restoreToCount(save);
-  }else canvas.drawBitmap(cover,null,dst,paint);
+  public void close(){if(small!=null){small.recycle();small=null;}}
+ }
+ static Bitmap background(Bitmap cover,int w,int h,String mode){
+  Bitmap result=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+  try(CoverPainter painter=new CoverPainter()){painter.draw(new Canvas(result),cover,w,h,mode);}
   return result;
  }
  static ArrayList<String> wrap(String text,Paint p,float max){
@@ -112,9 +124,12 @@ final class SongVideo {
   render(audio,cover,spec,work,check,progress,null);
  }
  static void render(File audio,Bitmap cover,JSONObject spec,File work,SongAudio.Check check,Movie.Progress progress,Typeface font)throws Exception{
-  render(audio,cover,null,spec,work,check,progress,font);
+  render(audio,cover,null,null,spec,work,check,progress,font);
  }
  static void render(File audio,Bitmap cover,File video,JSONObject spec,File work,SongAudio.Check check,Movie.Progress progress,Typeface font)throws Exception{
+  render(audio,cover,video,null,spec,work,check,progress,font);
+ }
+ static void render(File audio,Bitmap cover,File video,File gif,JSONObject spec,File work,SongAudio.Check check,Movie.Progress progress,Typeface font)throws Exception{
   Style style=new Style(spec,font);int w=spec.optInt("width",1280),h=spec.optInt("height",720),fps=spec.optInt("fps",15);
   if(!((w==1280&&h==720)||(w==1920&&h==1080))||!(fps==15||fps==24||fps==30))throw new IOException("출력 설정 오류");
   progress.check(1);SongAudio.Pcm pcm=SongAudio.decode(audio,new File(work,"song.pcm"),check);
@@ -124,11 +139,12 @@ final class SongVideo {
   vf.setInteger(MediaFormat.KEY_BIT_RATE,w>1280?9000000:4500000);vf.setInteger(MediaFormat.KEY_FRAME_RATE,fps);vf.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,4);
   MediaFormat af=MediaFormat.createAudioFormat("audio/mp4a-latm",pcm.rate,pcm.channels);
   af.setInteger(MediaFormat.KEY_AAC_PROFILE,MediaCodecInfo.CodecProfileLevel.AACObjectLC);af.setInteger(MediaFormat.KEY_BIT_RATE,pcm.channels==2?192000:96000);
-  Bitmap base=video==null?background(cover,w,h,style.mode):null,frameBitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
-  SongBackdrop.Reader moving=null;long lastStamp=Long.MIN_VALUE;
+  Bitmap base=video==null&&gif==null?background(cover,w,h,style.mode):null,frameBitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+  SongBackdrop.Reader moving=null;SongGif gifReader=null;long lastStamp=Long.MIN_VALUE;
   MediaMuxer mux=null;Movie.Track v=null,a=null;
   try(InputStream in=new BufferedInputStream(new FileInputStream(pcm.file),65536)){
    if(video!=null)moving=new SongBackdrop.Reader(video);
+   if(gif!=null)gifReader=new SongGif(gif);
    mux=new MediaMuxer(new File(work,"out.mp4").getPath(),MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
    v=new Movie.Track(vf);a=new Movie.Track(af);
    int total=(int)Math.ceil(pcm.seconds()*fps),frame=0,lastCue=Integer.MIN_VALUE,lastPct=-1;
@@ -142,7 +158,13 @@ final class SongVideo {
      moved=true;v.inputDone=frame>=total;
      if(!v.inputDone){
       int cue=style.at(frame/(double)fps);
-      if(moving!=null){
+      if(gifReader!=null){
+       int index=gifReader.seek(frame*1000L/fps);
+       if(cue!=lastCue||index!=lastStamp){
+        gifReader.draw(canvas,w,h,style.mode);draw(canvas,null,w,h,style,cue);
+        yuv=Movie.yuv(frameBitmap,w,h,yuv,rgb);lastCue=cue;lastStamp=index;
+       }
+      }else if(moving!=null){
        Bitmap picture=moving.frame(frame*1000000L/fps,w,h);
        if(cue!=lastCue||moving.stamp!=lastStamp){
         SongBackdrop.drawVideo(canvas,picture,w,h,spec.optString("videoMode","crop"));
@@ -166,7 +188,7 @@ final class SongVideo {
    }
    mux.stop();progress.check(99);
   }finally{
-   if(a!=null)a.c.release();if(v!=null)v.c.release();if(mux!=null)mux.release();if(moving!=null)moving.close();if(base!=null)base.recycle();frameBitmap.recycle();
+   if(a!=null)a.c.release();if(v!=null)v.c.release();if(mux!=null)mux.release();if(moving!=null)moving.close();if(gifReader!=null)gifReader.close();if(base!=null)base.recycle();frameBitmap.recycle();
   }
  }
 }
