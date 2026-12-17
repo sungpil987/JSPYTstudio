@@ -14,12 +14,16 @@ final class SongVideo {
  }
  static final class Style {
   final ArrayList<Cue> cues=new ArrayList<>();final String mode;final int color;final float size,margin,opacity;final boolean italic,english,korean;final double offset;
-  Style(JSONObject o)throws Exception{
+  final Typeface englishFace,koreanFace;
+  Style(JSONObject o)throws Exception{this(o,null);}
+  Style(JSONObject o,Typeface custom)throws Exception{
    mode=o.optString("mode","soft");int c=0xffffd632;try{c=Color.parseColor(o.optString("color","#FFD632"));}catch(Exception ignored){}color=c;
    size=(float)Math.max(.018,Math.min(.075,o.optDouble("size",.038)));
    margin=(float)Math.max(.025,Math.min(.45,o.optDouble("margin",.055)));
    opacity=(float)Math.max(0,Math.min(1,o.optDouble("opacity",.5)));
    italic=o.optBoolean("italic",true);english=o.optBoolean("english",true);korean=o.optBoolean("korean",true);
+   englishFace=custom==null?Typeface.create("sans-serif-medium",italic?Typeface.ITALIC:Typeface.NORMAL):Typeface.create(custom,italic?Typeface.ITALIC:Typeface.NORMAL);
+   koreanFace=custom==null?Typeface.create("sans-serif",Typeface.BOLD):custom;
    offset=Math.max(-30,Math.min(30,o.optDouble("offset",0)));
    JSONArray a=o.optJSONArray("cues");if(a==null||a.length()>1000)throw new IOException("자막 개수 오류");
    double prev=-1;
@@ -87,25 +91,28 @@ final class SongVideo {
   for(int attempt=0;attempt<30;attempt++){
    lines.clear();en.clear();
    p.setTextSize(size);
-   if(style.english){p.setTypeface(Typeface.create("sans-serif-medium",style.italic?Typeface.ITALIC:Typeface.NORMAL));for(String s:wrap(cue.en,p,w-2*marginX)){lines.add(s);en.add(true);}}
-   if(style.korean){p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));for(String s:wrap(cue.ko,p,w-2*marginX)){lines.add(s);en.add(false);}}
+   if(style.english){p.setTypeface(style.englishFace);for(String s:wrap(cue.en,p,w-2*marginX)){lines.add(s);en.add(true);}}
+   if(style.korean){p.setTypeface(style.koreanFace);for(String s:wrap(cue.ko,p,w-2*marginX)){lines.add(s);en.add(false);}}
    if(lines.size()*size*1.27f<=h*.37f&&lines.size()<=8||size<=h*.012f)break;size*=.93f;
   }
   if(lines.isEmpty())return;
   p.setTextSize(size);float max=0;
-  for(int i=0;i<lines.size();i++){p.setTypeface(en.get(i)?Typeface.create("sans-serif-medium",style.italic?Typeface.ITALIC:Typeface.NORMAL):Typeface.create("sans-serif",Typeface.BOLD));max=Math.max(max,p.measureText(lines.get(i)));}
+  for(int i=0;i<lines.size();i++){p.setTypeface(en.get(i)?style.englishFace:style.koreanFace);max=Math.max(max,p.measureText(lines.get(i)));}
   float step=size*1.22f,pad=size*.24f,bottom=h*(1-style.margin),top=bottom-lines.size()*step-2*pad;
   if(style.opacity>0){Paint bg=new Paint();bg.setColor(((int)(style.opacity*255)<<24));c.drawRect(Math.max(0,(w-max)/2-pad),top,Math.min(w,(w+max)/2+pad),bottom,bg);}
   p.setTextAlign(Paint.Align.CENTER);p.setColor(style.color);
   for(int i=0;i<lines.size();i++){
-   p.setTypeface(en.get(i)?Typeface.create("sans-serif-medium",style.italic?Typeface.ITALIC:Typeface.NORMAL):Typeface.create("sans-serif",Typeface.BOLD));
+   p.setTypeface(en.get(i)?style.englishFace:style.koreanFace);
    float y=top+pad+size+i*step;
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,size*.09f));p.setStrokeJoin(Paint.Join.ROUND);p.setColor(0xb0000000);c.drawText(lines.get(i),w/2f,y,p);
    p.setStyle(Paint.Style.FILL);p.setColor(style.color);c.drawText(lines.get(i),w/2f,y,p);
   }
  }
  static void render(File audio,Bitmap cover,JSONObject spec,File work,SongAudio.Check check,Movie.Progress progress)throws Exception{
-  Style style=new Style(spec);int w=spec.optInt("width",1280),h=spec.optInt("height",720),fps=spec.optInt("fps",15);
+  render(audio,cover,spec,work,check,progress,null);
+ }
+ static void render(File audio,Bitmap cover,JSONObject spec,File work,SongAudio.Check check,Movie.Progress progress,Typeface font)throws Exception{
+  Style style=new Style(spec,font);int w=spec.optInt("width",1280),h=spec.optInt("height",720),fps=spec.optInt("fps",15);
   if(!((w==1280&&h==720)||(w==1920&&h==1080))||!(fps==15||fps==24||fps==30))throw new IOException("출력 설정 오류");
   progress.check(1);SongAudio.Pcm pcm=SongAudio.decode(audio,new File(work,"song.pcm"),check);
   check.run();progress.check(10);

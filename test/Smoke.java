@@ -108,8 +108,40 @@ public class Smoke extends Instrumentation {
    }finally{ex.release();}
   }finally{cover.recycle();for(java.io.File f:dir.listFiles())f.delete();dir.delete();}
  }
+ void checkLyricFont(Activity lyric)throws Exception{
+  ClassLoader cl=lyric.getClassLoader();
+  Class<?> font=cl.loadClass("kr.jspyt.studio.SongFont");
+  java.lang.reflect.Method copy=font.getDeclaredMethod("copy",java.io.InputStream.class,java.io.File.class);copy.setAccessible(true);
+  java.io.File dir=new java.io.File(lyric.getCacheDir(),"lyric-font-test");dir.mkdirs();
+  try{
+   boolean rejected=false;
+   try{copy.invoke(null,new java.io.ByteArrayInputStream(new byte[]{1,2,3,4}),dir);}catch(java.lang.reflect.InvocationTargetException e){rejected=e.getCause() instanceof java.io.IOException;}
+   if(!rejected)throw new Exception("Invalid font accepted");
+   Object result;try(java.io.InputStream in=new java.io.FileInputStream("/system/fonts/Roboto-Regular.ttf")){result=copy.invoke(null,in,dir);}
+   java.lang.reflect.Field faceField=result.getClass().getDeclaredField("face");faceField.setAccessible(true);
+   android.graphics.Typeface face=(android.graphics.Typeface)faceField.get(result);
+   Class<?> style=cl.loadClass("kr.jspyt.studio.SongVideo$Style"),video=cl.loadClass("kr.jspyt.studio.SongVideo");
+   java.lang.reflect.Constructor<?> custom=style.getDeclaredConstructor(org.json.JSONObject.class,android.graphics.Typeface.class),normal=style.getDeclaredConstructor(org.json.JSONObject.class);
+   custom.setAccessible(true);normal.setAccessible(true);
+   org.json.JSONObject spec=new org.json.JSONObject().put("italic",false).put("cues",new org.json.JSONArray().put(new org.json.JSONObject().put("start",0).put("end",1).put("en","Sample lyrics").put("ko","")));
+   Object styled=custom.newInstance(spec,face),plain=normal.newInstance(spec);
+   java.lang.reflect.Field ko=style.getDeclaredField("koreanFace");ko.setAccessible(true);if(ko.get(styled)!=face)throw new Exception("Custom font not used");
+   java.lang.reflect.Method draw=video.getDeclaredMethod("draw",android.graphics.Canvas.class,android.graphics.Bitmap.class,int.class,int.class,style,int.class);draw.setAccessible(true);
+   android.graphics.Bitmap base=android.graphics.Bitmap.createBitmap(320,180,android.graphics.Bitmap.Config.ARGB_8888),a=base.copy(android.graphics.Bitmap.Config.ARGB_8888,true),b=base.copy(android.graphics.Bitmap.Config.ARGB_8888,true);
+   try{
+    draw.invoke(null,new android.graphics.Canvas(a),base,320,180,styled,0);draw.invoke(null,new android.graphics.Canvas(b),base,320,180,plain,0);
+    if(a.sameAs(b))throw new Exception("Font does not change rendered text");
+   }finally{base.recycle();a.recycle();b.recycle();}
+   java.lang.reflect.Method importFont=lyric.getClass().getDeclaredMethod("importFont",android.net.Uri.class),reset=lyric.getClass().getDeclaredMethod("resetFont");
+   importFont.setAccessible(true);reset.setAccessible(true);
+   importFont.invoke(lyric,android.net.Uri.fromFile(new java.io.File("/system/fonts/Roboto-Regular.ttf")));
+   java.lang.reflect.Field selected=lyric.getClass().getDeclaredField("selectedFont");selected.setAccessible(true);
+   if(selected.get(lyric)==null)throw new Exception("Font import not retained");
+   reset.invoke(lyric);if(selected.get(lyric)!=null)throw new Exception("Font reset failed");
+  }finally{java.io.File[] files=dir.listFiles();if(files!=null)for(java.io.File f:files)f.delete();dir.delete();}
+ }
  void checkPlainPaste()throws Exception{
-  Activity lyric=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean493","kr.jspyt.studio.LyricStudio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+  Activity lyric=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean494","kr.jspyt.studio.LyricStudio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
   java.lang.reflect.Field web=lyric.getClass().getDeclaredField("web");web.setAccessible(true);
   runOnMainSync(()->{try{page=(WebView)web.get(lyric);}catch(Exception e){throw new RuntimeException(e);}});
   waitFor("typeof LyricsCore==='object' && typeof pasteError==='function'");
@@ -127,6 +159,15 @@ public class Smoke extends Instrumentation {
   waitFor("document.getElementById('reviewBox').open && reviewRows[0].index===1 && reviewRows[1].index===3");
   eval("document.getElementById('reviewApply').click()");
   waitFor("!document.getElementById('pasteBox').open && !document.getElementById('reviewBox').open && data.cues[1].ko==='돈도 벌어들이지' && data.cues[2].ko==='기존 번역' && data.cues[3].ko==='100달러짜리 지폐들'");
+  checkLyricFont(lyric);
+  eval("duration=10;data.offset=0;data.cues=[{start:1,end:3,en:'A',ko:'가'},{start:3,end:5,en:'B',ko:'나'},{start:5,end:8,en:'C',ko:'다'}];openTiming(1)");
+  waitFor("document.getElementById('timingBox').open && timingIndex===1");
+  eval("document.getElementById('timingStart').value='3.2';document.getElementById('timingEnd').value='5.3';timingUpdate();document.getElementById('timingSave').click()");
+  waitFor("data.cues[0].end===3.2 && data.cues[1].start===3.2 && data.cues[2].start===5.3 && timingHistory.length===1");
+  eval("document.getElementById('timingUndo').click()");
+  waitFor("data.cues[0].end===3 && data.cues[1].start===3 && data.cues[2].start===5");
+  eval("document.getElementById('timingClose').click();document.querySelector('[data-shift=\"0.1\"]').click()");
+  waitFor("!document.getElementById('timingBox').open && data.offset===.1");
   runOnMainSync(lyric::finish);
  }
  public void onCreate(Bundle b){super.onCreate(b);start();}
@@ -142,7 +183,7 @@ public class Smoke extends Instrumentation {
  public void onStart(){
   Bundle b=new Bundle();
   try{
-   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean493","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean494","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
    runOnMainSync(()->page=(WebView)((ViewGroup)((ViewGroup)act.findViewById(android.R.id.content)).getChildAt(0)).getChildAt(0));
    waitFor("typeof startNeural==='function' && typeof startAuto==='function' && !!window.Phone");
    checkMusic(act);b.putString("music_import_preview_long","PASS");

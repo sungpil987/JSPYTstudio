@@ -1,0 +1,18 @@
+const assert=require('node:assert/strict'),T=require('../assets/lyrics-timing.js');
+const cues=[{start:1,end:3,en:'A',ko:'가'},{start:3,end:5,en:'B'},{start:5,end:8,en:'C'}];
+let a=T.edit(cues,1,3.25,5.4,10,0,true);
+assert.deepEqual(a.map(c=>[c.start,c.end]),[[1,3.25],[3.25,5.4],[5.4,8]]);
+assert.equal(a[0].ko,'가');assert.deepEqual(cues.map(c=>[c.start,c.end]),[[1,3],[3,5],[5,8]]);
+a=T.edit(cues,1,2.8,4.7,10,0,true);
+assert.deepEqual(a.map(c=>[c.start,c.end]),[[1,2.8],[2.8,4.7],[4.7,8]]);
+a=T.edit(cues,1,3.3,4.7,10,0,false);
+assert.deepEqual(a.map(c=>[c.start,c.end]),[[1,3.3],[3.3,4.7],[5,8]]);
+a=T.edit(cues,1,3.5,5.5,10,.5,true);
+assert.ok(T.same(a,cues));assert.equal(T.shift(0,.1),.1);assert.equal(T.shift(29.9,1),30);
+assert.throws(()=>T.edit(cues,1,3,5.2,10,0,false),/겹쳐/);
+assert.throws(()=>T.edit(cues,1,.5,4,10,0,true),/이전/);
+assert.throws(()=>T.edit(cues,1,3,8,10,0,true),/다음/);
+assert.throws(()=>T.edit(cues,1,3,3,10,0,true),/영상/);
+assert.throws(()=>T.edit(cues,1,NaN,4,10,0,true),/숫자/);
+assert.throws(()=>T.edit(cues,0,0,.2,10,1,true),/보정/);
+console.log('Lyric timing tests passed');
