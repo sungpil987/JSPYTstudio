@@ -1,22 +1,10 @@
-# JSPYT Studio 4.7 · Nightmare 사진 연결
+# JSPYT Studio 4.8
 
-이 버전은 별도로 설치한 Nightmare Mobile의 로컬 API를 이용합니다. AI 모델 자체는 JSPYT에 포함되지 않습니다. 모델 설치, API 사용 조건 및 기기 호환성은 Nightmare에서 확인하세요.
+AI 이미지·영상 생성 연동을 제거했습니다. 사진과 영상 파일 가져오기, 일반 자료 검색, 자막, 더빙, 음악, 편집 및 내보내기를 유지합니다. 기존 프로젝트에 들어 있는 사진과 영상은 그대로 복원할 수 있습니다.
 
-## 사용법
+기존 버전에서 프로젝트를 ZIP 전체 백업한 뒤 4.8에서 복원하세요. 패키지 이름은 `kr.jspyt.studio.clean48`이며 별도로 설치됩니다.
 
-1. [Nightmare APK](https://github.com/AbrahamPaulJ/nightmare-mobile/releases/latest)를 설치하고 이미지 모델을 내려받아 선택합니다.
-2. Nightmare에서 Settings → Advanced → API → Listen on the local network를 켜고 표시된 토큰을 복사합니다. API는 LAN에도 열릴 수 있습니다.
-3. JSPYT의 제작·출력 → 무료 사진 생성 · Nightmare 연결에서 토큰을 입력하고 연결 확인을 누릅니다.
-4. 빈 장면 사진 일괄 생성·적용을 누르거나 장면 탭에서 설명을 편집하고 현재 장면 사진을 생성합니다.
-5. 작업을 마치면 Nightmare의 API를 끕니다. 대기 중단 시 이미 시작한 Nightmare 작업은 계속될 수 있습니다.
-
-토큰은 JSPYT 실행 중 메모리에만 보관하며 프로젝트에 저장하지 않습니다. JSPYT는 127.0.0.1:8820에만 요청합니다. 일괄 생성은 기존 배경을 유지하며, 저장 실패 시 해당 장면 변경을 되돌립니다. 현재 장면 생성은 확인 후 다큐 형식으로 바뀌고 기존 배경을 교체합니다. 대본과 더빙은 유지합니다. 사진은 JPEG로 저장되며 프로젝트의 기존 60MB 저장 한도가 적용됩니다.
-
-Nightmare 소프트웨어는 CC BY-NC 4.0으로 배포됩니다. 상업적 이용과 생성 모델의 조건은 각각 확인하세요. 이 연결 기능이 상업적 이용 권한을 제공하지 않습니다.
-
-## 빌드와 확인
-
-JDK 17, Android SDK 35, Build Tools 35.0.0에서 `bash build.sh`로 빌드합니다. GitHub Actions의 Android APK 워크플로도 포함되어 있습니다. JS 테스트는 `node test/nightmare-images.test.js`로 실행합니다. 패키지 이름은 `kr.jspyt.studio.local47`로 별도 설치됩니다. 기존 프로젝트는 4.6에서 ZIP 백업 후 복원하세요. 실제 S25에서의 연결과 생성은 아직 검증하지 못했습니다.
+빌드에는 JDK 17, Android SDK 35, Build Tools 35.0.0이 필요합니다. `bash build.sh`로 빌드합니다.
 
 ---
 

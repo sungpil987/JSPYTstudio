@@ -34,15 +34,15 @@ function autoNext(){
  let task=job.tasks[job.at];job.current=task;job.ticket=String(++autoTicket);
  $('autoSummary').textContent=(job.at+1)+' / '+job.tasks.length+' · '+task.hint.query;
  if(task.candidates.length&&task.attempts<7){let c=task.candidates.shift();if(job.used.has(c.url)||!phone.mediaHostAllowed(c.url))return setTimeout(autoNext,0);task.selected=c;task.attempts++;job.phase='download';phone.collectMedia(job.ticket,c.url,c.kind);return}
- if(!task.searched){task.searched=true;job.phase='search';phone.searchMedia(job.ticket,task.hint.query+(p.aiTaggedOnly?' AI generated':''),task.hint.kind,!!task.hint.space);return}
- if(!task.retried&&task.attempts<7){task.retried=true;let q=task.hint.query.trim().split(/\s+/);if(q.length>3){job.phase='search';phone.searchMedia(job.ticket,q.slice(0,3).join(' ')+(p.aiTaggedOnly?' AI generated':''),task.hint.kind,!!task.hint.space);return}}
- if(p.searchFallback&&!p.aiTaggedOnly){let data=makeFallback(task);job.phase='fallback';task.selected={label:'자동 설명 카드',credit:'JSPYT 자체 제작',license:'앱 생성 그래픽',page:'',illustration:true};return autoMediaResult(job.ticket,data,'')}
+ if(!task.searched){task.searched=true;job.phase='search';phone.searchMedia(job.ticket,task.hint.query,task.hint.kind,!!task.hint.space);return}
+ if(!task.retried&&task.attempts<7){task.retried=true;let q=task.hint.query.trim().split(/\s+/);if(q.length>3){job.phase='search';phone.searchMedia(job.ticket,q.slice(0,3).join(' '),task.hint.kind,!!task.hint.space);return}}
+ if(p.searchFallback){let data=makeFallback(task);job.phase='fallback';task.selected={label:'자동 설명 카드',credit:'JSPYT 자체 제작',license:'앱 생성 그래픽',page:'',illustration:true};return autoMediaResult(job.ticket,data,'')}
  autoErrors.push({label:task.hint.query,error:'적합한 자료를 찾지 못함'});autoLogLine('미해결 · '+task.hint.query);advanceAuto();
 }
 function autoSearchResult(ticket,results,error){
  let job=autoJob;if(!job||job.ticket!==ticket||job.phase!=='search')return;if(job.stop)return autoFinish();let t=job.current;
  if(Array.isArray(results)){
-  let candidates=results.filter(c=>!p.aiTaggedOnly||isAiTagged(c));
+  let candidates=results.slice();
   candidates=candidates.map((c,i)=>({c,i,score:candidateScore(c,t.hint)}))
    .filter(a=>!visualWords(t.hint.query).length||a.score>(a.c.kind==='video'?2:0))
    .sort((a,b)=>b.score-a.score||a.i-b.i).map(a=>a.c);

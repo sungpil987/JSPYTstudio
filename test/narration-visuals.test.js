@@ -7,9 +7,6 @@ assert.equal(ctx.hintFor({say:'도시의 신호등이 꺼집니다.'},0).query,'
 ctx.p.searchHints=[{group:1,scene:0}];
 assert.equal(ctx.hintFor({visualGroup:1,say:'수도꼭지에서 물이 나옵니다.'},0).query,'running water faucet');
 assert.equal(ctx.hintFor({visualGroup:1,say:'병원 응급실입니다.'},0).query,'hospital emergency room');
-assert.equal(ctx.isAiTagged({label:'AI generated city street'}),true);
-assert.equal(ctx.isAiTagged({label:'City street at night'}),false);
 assert.ok(ctx.candidateScore({kind:'video',label:'hospital emergency room'}, {query:'hospital emergency room'})>
  ctx.candidateScore({kind:'video',label:'forest landscape'}, {query:'hospital emergency room'}));
-assert.equal(ctx.utf8Limit('가나다',6),'가나');
 console.log('Narration visual matching passed');
