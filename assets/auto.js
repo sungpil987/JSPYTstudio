@@ -62,3 +62,4 @@ function oldAutoMediaResult(ticket,data,error){
 }
 function cancelAuto(){if(!autoJob)return;autoJob.stop=true;$('autoCancel').disabled=true;$('autoSummary').textContent='수집 중단 중';phone.cancelMedia()}
 function oldAutoFinish(){let job=autoJob;if(!job)return;autoJob=null;productionBusy=false;$('autoCancel').disabled=true;$('autoClose').disabled=false;$('autoSummary').textContent=(job.stop?'중단 · ':'완료 · ')+job.count+'장면 연결 · 실패 '+autoErrors.length+'개 · '+(job.bytes/1048576).toFixed(1)+'MB';if(job.at<job.tasks.length&&!job.stop)autoLogLine('수집 한도 도달 · 다시 실행하면 남은 자료를 수집할 수 있어요');if(p===job.project){refresh();persist()}}
+

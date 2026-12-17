@@ -98,13 +98,17 @@ public class Smoke extends Instrumentation {
  public void onStart(){
   Bundle b=new Bundle();
   try{
-   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.auto45","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.local47","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
    runOnMainSync(()->page=(WebView)((ViewGroup)((ViewGroup)act.findViewById(android.R.id.content)).getChildAt(0)).getChildAt(0));
    waitFor("typeof startNeural==='function' && typeof startAuto==='function' && !!window.Phone");
    checkMusic(act);b.putString("music_import_preview_long","PASS");
    eval("start({audio:false,scenes:[{type:6,blank:true,caption:'기존'}]});tab=0;refresh();window.capField=Array.from(panel.querySelectorAll('textarea')).find(t=>t.getAttribute('oninput').includes('.caption'));capField.value='첫 문장입니다.\\n다음 문장입니다.';capField.dispatchEvent(new Event('input'))");
    waitFor("(()=>{let c=document.createElement('canvas'),g=c.getContext('2d'),lines=[];g.strokeText=(t)=>lines.push(t);filmDraw(g,1920,1080,scene(),p,false,null,false);return lines.length===2 && lines[0]==='첫 문장입니다.' && lines[1]==='다음 문장입니다.'})()");
    eval("goHome()");b.putString("subtitle_line_breaks","PASS");
+   eval("start({title:'AI visual test',audio:false,scenes:[{type:6,caption:'병원 응급실입니다.',say:'병원 응급실입니다.',visualGroup:1}]});tab=0;refresh()");
+   waitFor("typeof phone.hasRunwayKey()==='boolean' && !!document.getElementById('aiPrompt') && aiTasks(true).length===1 && visualPrompt(scene()).includes('hospital')");
+   eval("tab=7;refresh()");waitFor("panel.textContent.includes('AI 영상 생성') && !!document.getElementById('runwayKey')");
+   eval("goHome()");b.putString("narration_visual_ui","PASS");
    waitFor("clean({scenes:[{}]}).neuralVoice==='M2' && clean({scenes:[{}]}).neuralQuality===8");eval("start({audio:false,scenes:[{type:6,blank:true,caption:'test',seconds:10}]});tab=2;refresh()");waitFor("panel.textContent.includes('SUPERTONIC 3') && typeof JSON.parse(phone.neuralStatus('M2')).ready==='boolean'");eval("applyNeuralResult(scene(),{id:'00000000-0000-0000-0000-000000000099',seconds:2.31,ticks:12},'M2')");waitFor("scene().continuous && scene().seconds===2.4 && scene().audioName==='Supertonic 3 M2' && Math.abs(seconds(scene())-70/30)<.01");eval("goHome()");Class<?> neural=act.getClassLoader().loadClass("kr.jspyt.studio.NeuralVoice");java.lang.reflect.Method chunks=neural.getDeclaredMethod("chunks",String.class);chunks.setAccessible(true);StringBuilder sentence=new StringBuilder();for(int ii=0;ii<90;ii++)sentence.append("안녕하세요. ");java.util.List<?> seg=(java.util.List<?>)chunks.invoke(null,sentence.toString());if(seg.size()<2)throw new Exception("Neural chunking failed");for(Object q:seg)if(q.toString().length()>120)throw new Exception("Neural chunk too long");b.putString("neural_ui_and_timing","PASS");
    waitFor("phone.mediaHostAllowed('https://upload.wikimedia.org/a.jpg') && !phone.mediaHostAllowed('http://upload.wikimedia.org/a.jpg') && !phone.mediaHostAllowed('https://127.0.0.1/a.jpg') && !phone.mediaHostAllowed('https://upload.wikimedia.org.evil.com/a.jpg')");
    eval("window.confirm=()=>true;start({audio:false,remoteAssets:[{group:1,kind:'photo',url:'https://upload.wikimedia.org/a.jpg',page:'https://commons.wikimedia.org/',credit:'test',license:'CC0',label:'fixture'}],scenes:[{type:6,visualGroup:1,caption:'auto scene'},{type:6,visualGroup:1,blank:true}]})");waitFor("autoPlan().length===1 && autoPlan()[0].targets.length===1 && panel.textContent.includes('전체 빈 장면 자동 검색')");

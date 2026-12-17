@@ -94,3 +94,4 @@ final class LivePreview implements TextureView.SurfaceTextureListener {
  public boolean onSurfaceTextureDestroyed(SurfaceTexture s){closePlayer();return true;}
  public void onSurfaceTextureUpdated(SurfaceTexture s){}
 }
+

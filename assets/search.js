@@ -3,7 +3,7 @@ const EP1_HINTS=[
  ['city morning pedestrian crossing','video'],['empty city crosswalk','photo',1],['abandoned modern city skyline','photo',1],['empty highway abandoned cars','video',1],['industrial robot factory assembly line','video'],['traffic light city street','video'],['electricity transmission towers','video'],['Earth city lights at night','video',0,1],['electric power control room','photo'],['dark city skyline night','photo',1],['Milky Way night sky city','photo',1],['empty subway station tunnel','video'],['flooded subway tunnel','photo',1],['nuclear power plant cooling towers','photo'],['industrial control panel alarm','photo',1],['industrial smokestacks smoke','video',1],['dog waiting at door','video'],['stray cat street livestock pasture','video'],['abandoned market garbage bins','photo',1],['deer urban street','photo',1],['plants growing cracks pavement','photo'],['Pripyat abandoned city Chernobyl','photo'],['ivy abandoned concrete building','photo'],['overgrown abandoned buildings','photo',1],['wolf deer forest wildlife','video'],['school of fish underwater','video'],['glacier melting','video',0,1],['corroded steel reinforced concrete','photo'],['abandoned bridge forest ruins','photo',1],['satellite orbit Earth','video',0,1],['abandoned library old books','photo',1],['ancient stone ruins pyramid','photo'],['plastic waste ocean beach','video'],['forest river landscape aerial','video',1],['archaeological excavation buried artifacts','photo',1],['Voyager Golden Record','photo',0,1],['city aerial nature landscape','video'],['forest sunrise rain','video'],['family walking city park','video'],['Earth rotating from space','video',0,1]
 ];
 function cleanSearchHints(raw){if(!Array.isArray(raw))return [];return raw.slice(0,400).filter(x=>x&&typeof x.query==='string'&&(+x.group>0||+x.scene>0)).map(x=>({group:Math.max(0,Math.min(400,Math.floor(+x.group||0))),scene:Math.max(0,Math.min(400,Math.floor(+x.scene||0))),query:x.query.slice(0,160),kind:x.kind==='photo'?'photo':'video',illustration:!!x.illustration,space:!!x.space}))}
-function hintFor(x,i){
+function baseHintFor(x,i){
  let h=p.searchHints.find(a=>a.scene===i+1)||p.searchHints.find(a=>!a.scene&&a.group&&a.group===x.visualGroup);
  if(h&&!x.searchHint)return h;
  let ep=/인류가 한순간에 사라진다면|인류가 사라진/.test(p.title)&&x.visualGroup>0&&x.visualGroup<=40?EP1_HINTS[x.visualGroup-1]:null;
@@ -34,14 +34,20 @@ function autoNext(){
  let task=job.tasks[job.at];job.current=task;job.ticket=String(++autoTicket);
  $('autoSummary').textContent=(job.at+1)+' / '+job.tasks.length+' · '+task.hint.query;
  if(task.candidates.length&&task.attempts<7){let c=task.candidates.shift();if(job.used.has(c.url)||!phone.mediaHostAllowed(c.url))return setTimeout(autoNext,0);task.selected=c;task.attempts++;job.phase='download';phone.collectMedia(job.ticket,c.url,c.kind);return}
- if(!task.searched){task.searched=true;job.phase='search';phone.searchMedia(job.ticket,task.hint.query,task.hint.kind,!!task.hint.space);return}
- if(!task.retried&&task.attempts<7){task.retried=true;let q=task.hint.query.trim().split(/\s+/);if(q.length>3){job.phase='search';phone.searchMedia(job.ticket,q.slice(0,3).join(' '),task.hint.kind,!!task.hint.space);return}}
- if(p.searchFallback){let data=makeFallback(task);job.phase='fallback';task.selected={label:'자동 설명 카드',credit:'JSPYT 자체 제작',license:'앱 생성 그래픽',page:'',illustration:true};return autoMediaResult(job.ticket,data,'')}
+ if(!task.searched){task.searched=true;job.phase='search';phone.searchMedia(job.ticket,task.hint.query+(p.aiTaggedOnly?' AI generated':''),task.hint.kind,!!task.hint.space);return}
+ if(!task.retried&&task.attempts<7){task.retried=true;let q=task.hint.query.trim().split(/\s+/);if(q.length>3){job.phase='search';phone.searchMedia(job.ticket,q.slice(0,3).join(' ')+(p.aiTaggedOnly?' AI generated':''),task.hint.kind,!!task.hint.space);return}}
+ if(p.searchFallback&&!p.aiTaggedOnly){let data=makeFallback(task);job.phase='fallback';task.selected={label:'자동 설명 카드',credit:'JSPYT 자체 제작',license:'앱 생성 그래픽',page:'',illustration:true};return autoMediaResult(job.ticket,data,'')}
  autoErrors.push({label:task.hint.query,error:'적합한 자료를 찾지 못함'});autoLogLine('미해결 · '+task.hint.query);advanceAuto();
 }
 function autoSearchResult(ticket,results,error){
  let job=autoJob;if(!job||job.ticket!==ticket||job.phase!=='search')return;if(job.stop)return autoFinish();let t=job.current;
- if(Array.isArray(results))t.candidates.push(...results.slice(0,18));if(error)autoLogLine('검색 안내 · '+t.hint.query+' · '+error);setTimeout(autoNext,0);
+ if(Array.isArray(results)){
+  let candidates=results.filter(c=>!p.aiTaggedOnly||isAiTagged(c));
+  candidates=candidates.map((c,i)=>({c,i,score:candidateScore(c,t.hint)}))
+   .filter(a=>!visualWords(t.hint.query).length||a.score>(a.c.kind==='video'?2:0))
+   .sort((a,b)=>b.score-a.score||a.i-b.i).map(a=>a.c);
+  t.candidates.push(...candidates.slice(0,18));
+ }if(error)autoLogLine('검색 안내 · '+t.hint.query+' · '+error);setTimeout(autoNext,0);
 }
 function makeFallback(task){let c=document.createElement('canvas');c.width=1280;c.height=720;let g=c.getContext('2d'),gradient=g.createLinearGradient(0,0,1280,720);gradient.addColorStop(0,'#0b1522');gradient.addColorStop(1,'#26465b');g.fillStyle=gradient;g.fillRect(0,0,1280,720);g.strokeStyle='#76c5db55';g.lineWidth=2;g.strokeRect(90,90,1100,540);g.fillStyle='#76c5db';g.font='24px sans-serif';g.fillText('MIJIGAK / EXPLAINER',120,155);g.font='bold 42px sans-serif';g.fillStyle='#edf3f5';let title=task.targets[0].x.asset.replace(/^자료\s*\d+\s*[·:.-]?\s*/,'').trim()||task.targets[0].x.chapter||task.hint.query;let lines=[''];for(let ch of title.slice(0,140)){if(g.measureText(lines.at(-1)+ch).width>980)lines.push('');lines[lines.length-1]+=ch}lines.slice(0,3).forEach((line,i)=>g.fillText(line,120,275+i*60));g.font='24px sans-serif';g.fillStyle='#adc3d2';g.fillText('설명용 그래픽 · 실제 촬영 자료 아님',120,570);return {kind:'photo',image:c.toDataURL('image/jpeg',.85),bytes:0}}
 function autoMediaResult(ticket,data,error){
@@ -58,3 +64,4 @@ function autoMediaResult(ticket,data,error){
 }
 function advanceAuto(){let job=autoJob;if(!job)return;job.at++;$('autoMeter').value=100*job.at/job.tasks.length;setTimeout(autoNext,0)}
 function autoFinish(){let job=autoJob;if(!job)return;autoJob=null;productionBusy=false;$('autoCancel').disabled=true;$('autoClose').disabled=false;let remaining=p.scenes.filter(x=>x.type===6&&!x.blank&&!x.image&&!x.clip).length;$('autoSummary').textContent=(job.stop?'중단 · ':'완료 · ')+job.count+'장면 연결 · 남은 빈 장면 '+remaining+'개 · 검토 필요';if(p===job.project){refresh();persist()}}
+

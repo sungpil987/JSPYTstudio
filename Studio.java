@@ -17,6 +17,8 @@ public class Studio extends Activity {
  final PreviewMix previewMix=new PreviewMix(this);
  final AutoMedia autoMedia=new AutoMedia(this);
  final NeuralVoice neural=new NeuralVoice(this);
+ final RunwayVideo runway=new RunwayVideo(this);
+ final NightmareImage nightmare=new NightmareImage(this);
  final ArrayList<JSONObject> clips=new ArrayList<>();
  final ExecutorService previews=Executors.newSingleThreadExecutor();
  volatile int latest;
@@ -129,6 +131,16 @@ public class Studio extends Activity {
   @JavascriptInterface public void neuralCancel(){neural.cancel();}
   @JavascriptInterface public void neuralRelease(){neural.release();}
   @JavascriptInterface public void neuralDemoListen(){try{mic.playFile(new File(getCacheDir(),"supertonic-demo.wav"));}catch(Exception e){js("toast('샘플 음성을 재생할 수 없어요')");}}
+  @JavascriptInterface public boolean hasNightmareToken(){return nightmare.hasToken();}
+  @JavascriptInterface public boolean setNightmareToken(String token){return nightmare.setToken(token);}
+  @JavascriptInterface public void checkNightmare(String ticket){nightmare.checkConnection(ticket);}
+  @JavascriptInterface public void generateNightmareImage(String ticket,String prompt){nightmare.generate(ticket,prompt);}
+  @JavascriptInterface public void cancelNightmare(){nightmare.cancel();}
+  @JavascriptInterface public boolean hasRunwayKey(){return runway.hasKey();}
+  @JavascriptInterface public boolean setRunwayKey(String key){return runway.setKey(key);}
+  @JavascriptInterface public boolean forgetRunway(String prompt){return runway.forget(prompt);}
+  @JavascriptInterface public void aiGenerate(String ticket,String prompt){runway.generate(ticket,prompt);}
+  @JavascriptInterface public void aiCancel(){runway.cancel();}
   @JavascriptInterface public void searchMedia(String ticket,String query,String prefer,boolean space){autoMedia.search(ticket,query,prefer,space);}
   @JavascriptInterface public void setStockKey(String provider,String value){if(!provider.equals("pexels")&&!provider.equals("pixabay"))return;if(value==null||value.length()>200||!value.matches("[A-Za-z0-9_-]*"))return;getSharedPreferences("stock",0).edit().putString(provider,value).apply();}
   @JavascriptInterface public boolean hasStockKey(String provider){return (provider.equals("pexels")||provider.equals("pixabay"))&&!getSharedPreferences("stock",0).getString(provider,"").isEmpty();}
@@ -207,7 +219,7 @@ public class Studio extends Activity {
   @JavascriptInterface public void stop(){mic.stopPlayer();if(tts!=null&&ready)tts.stop();}
   @JavascriptInterface public void abort(){cancel=true;stop();if(latch!=null)latch.countDown();}
   @JavascriptInterface public void begin(int w,int h,boolean audio,boolean ai,String voice,float speed,float pitch,int frameRate){
-   if(busy||bundleBusy||autoMedia.busy()||neural.busy()){js("finished('다른 파일 작업 중입니다')");return;}fps=frameRate==15||frameRate==20||frameRate==60?frameRate:30;busy=true;cancel=false;ends.clear();clips.clear();width=w;height=h;sound=audio;stop();
+   if(busy||bundleBusy||autoMedia.busy()||neural.busy()||runway.active||nightmare.busy()){js("finished('다른 파일 작업 중입니다')");return;}fps=frameRate==15||frameRate==20||frameRate==60?frameRate:30;busy=true;cancel=false;ends.clear();clips.clear();width=w;height=h;sound=audio;stop();
    runOnUiThread(()->web.setKeepScreenOn(true));
    jobs.execute(()->{try{clear();if(ai)configure(voice,speed,pitch);js("sendFrame(0)");}catch(Exception e){done(e.getMessage());}});
   }
@@ -245,5 +257,5 @@ public class Studio extends Activity {
  public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus)immersive();}
  public void onBackPressed(){js("goBack()");}
  protected void onPause(){previewMix.stop();if(live!=null)live.stop();mic.finish();mic.stopPlayer();js("stopPlay();persist()");super.onPause();}
- protected void onDestroy(){dead=true;previewMix.stop();neural.close();autoMedia.close();if(live!=null)live.stop();mic.finish();previews.execute(this::resetPreview);previews.shutdown();new Bridge().abort();if(tts!=null)tts.shutdown();jobs.shutdownNow();web.destroy();super.onDestroy();}
+ protected void onDestroy(){dead=true;nightmare.close();runway.close();previewMix.stop();neural.close();autoMedia.close();if(live!=null)live.stop();mic.finish();previews.execute(this::resetPreview);previews.shutdown();new Bridge().abort();if(tts!=null)tts.shutdown();jobs.shutdownNow();web.destroy();super.onDestroy();}
 }

@@ -25,7 +25,7 @@ final class AutoMedia {
  }
  synchronized void fetch(String ticket,String url,String kind){
   if(ticket==null||!ticket.matches("[0-9]{1,16}"))return;
-  if(active||host.busy||host.bundleBusy){reply(ticket,null,"다른 작업 처리 중");return;}
+  if(active||host.busy||host.bundleBusy||host.nightmare.busy()){reply(ticket,null,"다른 작업 처리 중");return;}
   if(!"photo".equals(kind)&&!"video".equals(kind)){reply(ticket,null,"자료 형식 오류");return;}
   active=true;cancelled=false;
   worker.execute(()->{File tmp=null;JSONObject out=null;String error="";
@@ -35,7 +35,7 @@ final class AutoMedia {
    finally{if(tmp!=null)tmp.delete();active=false;connection=null;reply(ticket,out,error);}
   });
  }
- synchronized void search(String ticket,String query,String prefer,boolean space){if(ticket==null||!ticket.matches("[0-9]{1,16}"))return;if(active||host.busy||host.bundleBusy){searchReply(ticket,new JSONArray(),"다른 작업 처리 중");return;}active=true;cancelled=false;worker.execute(()->{JSONArray results=new JSONArray();String error="";try{results=new MediaSearch(this).find(query,prefer,space);}catch(Exception e){error=cancelled?"수집 중단":"검색 실패 · "+String.valueOf(e.getMessage());}finally{active=false;connection=null;searchReply(ticket,results,error);}});}
+ synchronized void search(String ticket,String query,String prefer,boolean space){if(ticket==null||!ticket.matches("[0-9]{1,16}"))return;if(active||host.busy||host.bundleBusy||host.nightmare.busy()){searchReply(ticket,new JSONArray(),"다른 작업 처리 중");return;}active=true;cancelled=false;worker.execute(()->{JSONArray results=new JSONArray();String error="";try{results=new MediaSearch(this).find(query,prefer,space);}catch(Exception e){error=cancelled?"수집 중단":"검색 실패 · "+String.valueOf(e.getMessage());}finally{active=false;connection=null;searchReply(ticket,results,error);}});}
  void searchReply(String ticket,JSONArray results,String error){host.js("autoSearchResult("+JSONObject.quote(ticket)+","+results.toString()+","+JSONObject.quote(error)+")");}
  void reply(String ticket,JSONObject out,String err){host.js("autoMediaResult("+JSONObject.quote(ticket)+","+(out==null?"null":out.toString())+","+JSONObject.quote(err)+")");}
  void check()throws IOException{if(cancelled||host.dead||Thread.currentThread().isInterrupted())throw new IOException("수집 중단");}
@@ -84,3 +84,4 @@ final class AutoMedia {
  void cancel(){cancelled=true;HttpURLConnection c=connection;if(c!=null)new Thread(()->c.disconnect(),"cancel-download").start();}
  void close(){cancel();worker.shutdownNow();}
 }
+
