@@ -51,9 +51,12 @@ final class MediaSearch{
    int before=results.size();add(video?"video":"photo",url,"https://images.nasa.gov/details/"+enc(id),"NASA / "+d.optString("center"),"NASA media guidelines · verify third-party rights",title);if(results.size()>before&&++count>=2)break;
   }
  }
+ static String videoLabel(String url,String fallback){
+  try{String path=new URI(url).getPath();String[] a=path.split("/");String slug=a[a.length-1].replaceAll("[0-9]+$","").replace('-',' ').trim();return slug.isEmpty()?fallback:slug;}catch(Exception e){return fallback;}
+ }
  void pexels(String q,boolean video,String key)throws Exception{
   JSONObject o=new JSONObject(get("https://api.pexels.com/"+(video?"v1/videos/search":"v1/search")+"?query="+enc(q)+"&orientation=landscape&per_page=6",key));JSONArray a=o.optJSONArray(video?"videos":"photos");if(a==null)return;int count=0;
-  for(int i=0;i<a.length();i++){JSONObject x=a.getJSONObject(i);String url="",credit="",label=q; if(video){JSONObject u=x.optJSONObject("user");credit=u==null?"":u.optString("name");JSONArray files=x.optJSONArray("video_files");int best=Integer.MAX_VALUE;if(files!=null)for(int k=0;k<files.length();k++){JSONObject v=files.getJSONObject(k);int w=v.optInt("width");if(w<640||w>1920||!"video/mp4".equals(v.optString("file_type")))continue;int score=Math.abs(w-1280);if(score<best){best=score;url=v.optString("link");}}}else{JSONObject src=x.optJSONObject("src");if(src!=null)url=src.optString("large");credit=x.optString("photographer");label=x.optString("alt",q);}int before=results.size();add(video?"video":"photo",url,x.optString("url"),credit+" / Pexels","Pexels License · verify use",label);if(results.size()>before&&++count>=3)break;}
+  for(int i=0;i<a.length();i++){JSONObject x=a.getJSONObject(i);String url="",credit="",label=q; if(video){JSONObject u=x.optJSONObject("user");credit=u==null?"":u.optString("name");label=videoLabel(x.optString("url"),"Pexels video");JSONArray files=x.optJSONArray("video_files");int best=Integer.MAX_VALUE;if(files!=null)for(int k=0;k<files.length();k++){JSONObject v=files.getJSONObject(k);int w=v.optInt("width");if(w<640||w>1920||!"video/mp4".equals(v.optString("file_type")))continue;int score=Math.abs(w-1280);if(score<best){best=score;url=v.optString("link");}}}else{JSONObject src=x.optJSONObject("src");if(src!=null)url=src.optString("large");credit=x.optString("photographer");label=x.optString("alt",q);}int before=results.size();add(video?"video":"photo",url,x.optString("url"),credit+" / Pexels","Pexels License · verify use",label);if(results.size()>before&&++count>=3)break;}
  }
  void pixabay(String q,boolean video,String key)throws Exception{
   // Pixabay requires caching API responses for 24 hours. Store only successful response JSON locally.
@@ -74,3 +77,4 @@ final class MediaSearch{
   JSONArray out=new JSONArray();for(JSONObject x:results)out.put(x);return out;
  }
 }
+
