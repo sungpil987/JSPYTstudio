@@ -5,6 +5,16 @@
   let lines;
   try{lines=align.parse(raw)}catch{return null}
   if(!lines.length||hasKo(lines[0])||!lines.some(hasKo)||lines.every(hasKo))return null;
+  if(!cues.length){
+   let rows=[];
+   for(let line of lines){
+    if(!hasKo(line))rows.push({en:line,ko:''});
+    else if(rows.length){let r=rows[rows.length-1];r.ko=[r.ko,line].filter(Boolean).join(' ')}
+    else return null;
+   }
+   if(rows.length>1000||rows.some(r=>r.en.length>1000||r.ko.length>1000))throw Error('자막 개수 또는 글자 수가 너무 많아요.');
+   return {rows,from:0,to:-1,direct:false,mode:'audio'};
+  }
   let rows=align.plan(raw,cues,true);
   if(!rows.length||rows.some(r=>!r.en))return null;
   if(rows.some(r=>r.en.length>1000||r.ko.length>1000))throw Error('한 자막의 글자 수가 너무 길어요.');
@@ -34,6 +44,18 @@
    if(!c||c.start<0||c.end>duration+.001||c.end<=c.start)throw Error('자막 시간을 확인하세요.');
    out[r.index]={...c,en:r.en,ko:r.ko,translated:true};
   }
+  return out;
+ }
+ function buildAudio(proposal,start,end,duration){
+  let rows=proposal.rows;
+  if(!Number.isFinite(start)||!Number.isFinite(end)||!Number.isFinite(duration)||start<0||end>duration||end<=start)
+   throw Error('음원 길이 안에서 시작과 끝 초를 입력하세요.');
+  let weights=rows.map(r=>Math.max(1,r.en.trim().split(/\s+/).length)),sum=weights.reduce((a,b)=>a+b,0),used=0;
+  let out=rows.map((r,i)=>{
+   let a=start+(end-start)*used/sum;used+=weights[i];
+   return {start:a,end:i===rows.length-1?end:start+(end-start)*used/sum,en:r.en,ko:r.ko,translated:true};
+  });
+  if(out.some(c=>c.end-c.start<.001))throw Error('시간을 나눌 공간이 부족해요. 범위를 넓혀 주세요.');
   return out;
  }
  function build(cues,proposal,from,to,duration){
@@ -74,5 +96,5 @@
   for(let c of out)if(!Number.isFinite(c.start)||!Number.isFinite(c.end)||c.start<0||c.end-c.start<.001||c.end>duration+.001)throw Error('시간을 나눌 공간이 부족해요. 범위를 넓혀 주세요.');
   return [...cues.slice(0,from),...out,...cues.slice(to+1)];
  }
- return {propose,build,buildMapped};
+ return {propose,build,buildMapped,buildAudio};
 });

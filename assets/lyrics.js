@@ -187,7 +187,7 @@ $('copyPrompt').onclick=()=>{
  Song.copy(prompt);
 };
 function pasteError(msg=''){$('pasteError').textContent=msg;$('pasteError').hidden=!msg}
-$('paste').onclick=()=>{if(!data.cues.length)return notify('가사를 먼저 불러오세요');$('pasteText').value='';pasteError();$('pasteBox').showModal()};
+$('paste').onclick=()=>{if(!duration)return notify('음원을 먼저 선택하세요');$('pasteText').value='';pasteError();$('pasteBox').showModal()};
 $('pasteText').addEventListener('input',()=>pasteError());
 $('pasteCancel').onclick=()=>$('pasteBox').close();
 function applyPasted(ko){
@@ -254,25 +254,33 @@ $('undoPairs').onclick=()=>{
 };
 function pairRange(){return [Number($('pairFrom').value)-1,Number($('pairTo').value)-1]}
 function updatePairPreview(){
- let mapped=$('pairMode').value==='mapped',[from,to]=pairRange();
+ let mode=$('pairMode').value,mapped=mode==='mapped',audio=mode==='audio',[from,to]=pairRange();
  $('pairFrom').disabled=mapped;$('pairTo').disabled=mapped;pairDraft=null;
  try{
-  pairDraft=mapped?LyricsPairs.buildMapped(data.cues,pairProposal,duration):LyricsPairs.build(data.cues,pairProposal,from,to,duration);
+  if(audio){
+   if(!$('pairFrom').value.trim()||!$('pairTo').value.trim())throw Error('시작과 끝 초를 입력하세요.');
+   pairDraft=LyricsPairs.buildAudio(pairProposal,+$('pairFrom').value,+$('pairTo').value,duration);
+  }else pairDraft=mapped?LyricsPairs.buildMapped(data.cues,pairProposal,duration):LyricsPairs.build(data.cues,pairProposal,from,to,duration);
   pairMessage();$('pairApply').disabled=false;
  }catch(e){pairMessage(e.message);$('pairApply').disabled=true}
  let rows=pairProposal.rows,root=$('pairList');root.replaceChildren();
- $('pairCount').textContent='붙여넣은 가사 '+rows.length+'개 · '+(mapped?'기존 시간 연결':'선택 범위 시간 배치');
+ $('pairCount').textContent='붙여넣은 가사 '+rows.length+'개 · '+(audio?'음원 길이 기준 추정':mapped?'기존 시간 연결':'선택 범위 시간 배치');
  if(pairDraft)for(let i=0;i<Math.min(pairShown,rows.length);i++){
-  let r=rows[i],c=pairDraft[mapped?r.index:from+i],el=document.createElement('div');el.className='pairRow';
+  let r=rows[i],c=pairDraft[audio?i:mapped?r.index:from+i],el=document.createElement('div');el.className='pairRow';
   el.textContent=C.time(c.start+data.offset)+' · '+r.en+(r.ko?'\n'+r.ko:'');root.append(el);
  }
  $('pairMore').hidden=!pairDraft||pairShown>=rows.length;
 }
 function openPairs(p){
  pairProposal=p;pairShown=35;
- $('pairFrom').min=$('pairTo').min='1';$('pairFrom').max=$('pairTo').max=String(data.cues.length);
- $('pairFrom').value=p.from+1;$('pairTo').value=p.to+1;
- $('pairMode').options[0].disabled=!p.mapped;$('pairMode').value=p.mode;
+ let audio=p.mode==='audio';
+ $('pairFrom').min=$('pairTo').min=audio?'0':'1';$('pairFrom').max=$('pairTo').max=String(audio?duration:data.cues.length);
+ $('pairFrom').step=$('pairTo').step=audio?'.01':'1';
+ $('pairFrom').value=audio?'0':p.from+1;$('pairTo').value=audio?String(duration):p.to+1;
+ $('pairFromLabel').textContent=audio?'시작 초':'시작 자막 번호';$('pairToLabel').textContent=audio?'끝 초':'끝 자막 번호';
+ $('pairHelp').textContent=audio?'시간 표시 가사가 없어 음원 길이와 영어 단어 수로 시간을 추정해요. 인트로와 아웃트로를 제외한 범위를 조절하고 적용 후 싱크를 확인하세요.':'붙여넣은 영어와 한글을 모두 사용해요. 기존 시간에 연결하거나 선택 범위 안에서 시간을 나눌 수 있어요.';
+ $('pairMode').options[0].disabled=audio||!p.mapped;$('pairMode').options[1].disabled=audio;
+ $('pairMode').options[2].disabled=!audio;$('pairMode').value=p.mode;$('pairMode').disabled=audio;
  updatePairPreview();$('pairBox').showModal();
 }
 for(let id of ['pairMode','pairFrom','pairTo'])$(id).addEventListener('input',()=>{pairShown=35;updatePairPreview()});

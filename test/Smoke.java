@@ -167,6 +167,13 @@ public class Smoke extends Instrumentation {
   waitFor("document.getElementById('pairBox').open && pairProposal.rows.length===3 && !!pairDraft");
   eval("document.getElementById('pairApply').click()");
   waitFor("data.cues.length===3 && data.cues[0].ko==='첫 줄' && data.cues[2].ko==='셋째 줄' && data.cues[2].end===4");
+  eval("data.cues=[];document.getElementById('paste').click()");
+  eval("document.getElementById('pasteText').value="+split+";document.getElementById('pasteApply').click()");
+  waitFor("document.getElementById('pairBox').open && document.getElementById('pairMode').value==='audio'");
+  eval("document.getElementById('pairFrom').value='1';document.getElementById('pairTo').value='9';updatePairPreview();document.getElementById('pairApply').click()");
+  waitFor("data.cues.length===3 && data.cues[0].start===1 && data.cues[2].end===9");
+  eval("document.getElementById('undoPairs').click()");
+  waitFor("data.cues.length===0 && document.getElementById('undoPairs').hidden");
   checkLyricFont(lyric);
   eval("duration=10;data.offset=0;data.cues=[{start:1,end:3,en:'A',ko:'가'},{start:3,end:5,en:'B',ko:'나'},{start:5,end:8,en:'C',ko:'다'}];openTiming(1)");
   waitFor("document.getElementById('timingBox').open && timingIndex===1");

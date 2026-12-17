@@ -24,4 +24,9 @@ for(let i=0;i<out.length;i++){assert.ok(out[i].end>out[i].start);if(i)assert.ok(
 assert.throws(()=>P.build(cues,p,1,0,4),/범위/);
 assert.equal(P.propose('한글만\n두 줄',cues),null);
 assert.equal(P.propose('{"translations":[{"id":0,"ko":"안녕"}]}',cues),null);
+let audio=P.propose('First line\n첫 줄\n\nSecond line\n둘째 줄',[]);
+assert.equal(audio.mode,'audio');out=P.buildAudio(audio,1,9,10);
+assert.equal(out[0].start,1);assert.equal(out[1].end,9);assert.equal(out[1].ko,'둘째 줄');
+assert.throws(()=>P.buildAudio(audio,9,1,10),/시작과 끝/);
+assert.throws(()=>P.buildAudio(audio,0,11,10),/시작과 끝/);
 console.log('Paired lyric paste tests passed');

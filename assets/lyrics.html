@@ -99,9 +99,9 @@ dialog{border:1px solid #40566d;border-radius:16px;background:#192635;color:#f1f
 <p id="pasteError" role="alert" hidden style="color:#ffb3b3;white-space:pre-wrap"></p>
 <div class="row"><button id="pasteCancel">취소</button><button id="pasteApply" class="primary">적용</button></div></dialog>
 <dialog id="pairBox"><h2>가사 시간 배치 확인</h2>
-<p class="muted">붙여넣은 영어와 한글을 모두 사용해요. 기존 시간에 연결하거나 선택 범위 안에서 시간을 나눌 수 있어요.</p>
-<label for="pairMode">시간 배치 방식</label><select id="pairMode"><option value="mapped">기존 자막 시간에 연결</option><option value="range">선택 범위를 순서대로 다시 배치</option></select>
-<div class="row"><label>시작 자막 번호<input id="pairFrom" type="number" min="1" step="1"></label><label>끝 자막 번호<input id="pairTo" type="number" min="1" step="1"></label></div>
+<p id="pairHelp" class="muted">붙여넣은 영어와 한글을 모두 사용해요. 기존 시간에 연결하거나 선택 범위 안에서 시간을 나눌 수 있어요.</p>
+<label for="pairMode">시간 배치 방식</label><select id="pairMode"><option value="mapped">기존 자막 시간에 연결</option><option value="range">선택 범위를 순서대로 다시 배치</option><option value="audio">음원 시간으로 추정 배치</option></select>
+<div class="row"><label><span id="pairFromLabel">시작 자막 번호</span><input id="pairFrom" type="number" min="1" step="1"></label><label><span id="pairToLabel">끝 자막 번호</span><input id="pairTo" type="number" min="1" step="1"></label></div>
 <p id="pairCount"></p><div id="pairList"></div><button id="pairMore" class="wide" hidden>더 보기</button>
 <p id="pairError" role="alert" hidden style="color:#ffb3b3"></p>
 <div class="row"><button id="pairCancel">돌아가기</button><button id="pairApply" class="primary">전체 적용</button></div></dialog>
