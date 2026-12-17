@@ -75,5 +75,69 @@
   }
   return result;
  }
- return {clamp,parseLrc,parseSrt,parse,at,time,srt,translations};
+ function pasteTranslations(raw,cues){
+  let text=String(raw).replace(/^\uFEFF/,'').replace(/\r/g,'').trim();
+  if(!text)throw Error('번역한 가사를 먼저 붙여넣으세요.');
+  if(text.length>2000000)throw Error('붙여넣은 내용이 너무 커요.');
+  let fence=String.fromCharCode(96).repeat(3);
+  if(text.startsWith(fence)){text=text.slice(3).replace(/^(?:json|text|plaintext|txt)\s*/i,'').trim();if(text.endsWith(fence))text=text.slice(0,-3).trim()}
+  if(/^(?:\{\s*"|\[\s*(?:\{|")|\\\[)/.test(text))return translations(text,cues);
+  const hasKo=s=>/[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(s);
+  const norm=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+  const adlib=s=>{
+   s=String(s||'').trim();
+   if(/^(?:\([^()]*\)|\[[^\[\]]*\])+$/.test(s))return true;
+   let words=s.toLowerCase().match(/[a-z]+/g)||[];
+   return !hasKo(s)&&!/[0-9]/.test(s)&&words.length>0&&words.every(w=>/^(?:yeah|yea|ye|yah|ya|uh|uhh|ah|ahh|oh|ohh|ooh|oooh|woo|wooh|woah|whoa|ayy|ay|hey|huh|mm|mmm|hmm|ha|haha|skrrt|skrt|okay|ok|yuh|adlib)$/.test(w));
+  };
+  let lines=text.split('\n').map(s=>s.trim().replace(/^>\s?/,'').replace(/^(?:[-*•]|\d+[.)])\s+/,'').trim())
+   .map(s=>s.replace(/^\*\*(.*)\*\*$/,'$1').replace(/^__(.*)__$/,'$1'));
+  let groups=[],group=[];
+  for(let s of lines){if(s)group.push(s);else if(group.length){groups.push(group);group=[]}}
+  if(group.length)groups.push(group);
+  lines=groups.flat();
+  if(!cues.length||!lines.length)throw Error('시간 표시 가사를 먼저 불러오세요.');
+  let sources=cues.map(c=>norm(c.en));
+  let sourceSet=new Set(sources.filter(Boolean));
+  let bilingual=lines.some(s=>!hasKo(s)&&sourceSet.has(norm(s)));
+  if(bilingual){
+   let out=Array(cues.length).fill(''),cursor=0,current=-1,parts=[],written=0;
+   function finish(){
+    if(current<0)return;
+    let ko=parts.join(' ').trim();
+    if(!ko&&!adlib(cues[current].en))throw Error((current+1)+'번째 영어 가사 아래에 한글 번역이 없어요.');
+    if(ko){out[current]=ko;written++}
+    current=-1;parts=[];
+   }
+   for(let line of lines){
+    let key=norm(line);
+    if(!hasKo(line)&&sourceSet.has(key)){
+     finish();
+     let i=cursor;
+     while(i<cues.length&&sources[i]!==key&&adlib(cues[i].en))i++;
+     if(i>=cues.length||sources[i]!==key)throw Error('영어 가사 순서가 달라요. 원문과 번역을 같은 순서로 붙여넣으세요.');
+     current=i;cursor=i+1;
+    }else{
+     if(current<0||!hasKo(line))throw Error('영어와 한글을 구분하지 못했어요. 원문 아래에 번역을 넣어 주세요.');
+     parts.push(line);
+    }
+   }
+   finish();
+   while(cursor<cues.length&&adlib(cues[cursor].en))cursor++;
+   if(cursor!==cues.length||!written)throw Error('가사 일부가 빠졌어요. 전체 가사를 붙여넣으세요.');
+   if(out.some(s=>s.length>1000))throw Error('한 줄의 번역이 너무 길어요.');
+   return out;
+  }
+  if(!lines.every(hasKo))throw Error('한글 번역만 한 줄씩 넣거나 영어 아래에 한글을 넣어 주세요.');
+  let values=lines;
+  if(groups.length===cues.length&&groups.some(g=>g.length>1))values=groups.map(g=>g.join(' '));
+  else if(groups.length===cues.filter(c=>!adlib(c.en)).length&&groups.some(g=>g.length>1))values=groups.map(g=>g.join(' '));
+  if(values.some(s=>s.length>1000))throw Error('한 줄의 번역이 너무 길어요.');
+  if(values.length===cues.length)return values;
+  if(values.length===cues.filter(c=>!adlib(c.en)).length){
+   let j=0;return cues.map(c=>adlib(c.en)?'':values[j++]);
+  }
+  throw Error('번역 '+values.length+'줄과 원본 '+cues.length+'줄이 맞지 않아요. 줄마다 한 자막씩 넣어 주세요.');
+ }
+ return {clamp,parseLrc,parseSrt,parse,at,time,srt,translations,pasteTranslations};
 });
