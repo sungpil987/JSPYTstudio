@@ -34,7 +34,7 @@
   return text.split('\n').map(s=>s.trim().replace(/^>\s?/,'').replace(/^(?:[-*•]|\d+[.)])\s+/,'').trim())
    .map(s=>s.replace(/^\*\*(.*)\*\*$/,'$1').replace(/^__(.*)__$/,'$1')).filter(Boolean);
  }
- function plan(raw,cues){
+ function plan(raw,cues,includeEmpty=false){
   let lines=parse(raw);
   if(!cues.length||!lines.length)throw Error('시간 표시 가사를 먼저 불러오세요.');
   if(lines.length>3000||cues.length>1000)throw Error('한 번에 처리할 자막이 너무 많아요.');
@@ -89,8 +89,8 @@
     if(gap>0&&gap===rj-lj-1)for(let d=1;d<=gap;d++){assigned[li+d]=lj+d;reason[li+d]='순서 추정'}
    }
   }
-  return blocks.map((b,i)=>({...b,index:assigned[i],reason:reason[i],confidence:confidence[i]}))
-   .filter(b=>b.ko);
+  let rows=blocks.map((b,i)=>({...b,index:assigned[i],reason:reason[i],confidence:confidence[i]}));
+  return includeEmpty?rows:rows.filter(b=>b.ko);
  }
- return {plan};
+ return {plan,parse};
 });

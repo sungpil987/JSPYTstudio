@@ -35,7 +35,7 @@ function normalize(rows){
  let out=[];for(let c of rows){let prev=out.at(-1);if(prev&&Math.abs(c.start-prev.start)<.0005){prev.en=[prev.en,c.en].filter(Boolean).join(' / ').slice(0,1000);prev.ko=[prev.ko,c.ko].filter(Boolean).join(' / ').slice(0,1000);prev.translated=prev.translated||c.translated;prev.end=Math.max(prev.end,c.end)}else out.push(c)}
  out.forEach((c,i)=>{if(i+1<out.length)c.end=Math.min(c.end,out[i+1].start)});return out.filter(c=>c.end>c.start);
 }
-function applyCues(rows){let n=normalize(rows);if(!n.length)throw Error('읽을 수 있는 시간 표시 자막이 없어요');data.cues=n;shown=40;at=0;active=-999;save();list();status();preview(true)}
+function applyCues(rows){let n=normalize(rows);if(!n.length)throw Error('읽을 수 있는 시간 표시 자막이 없어요');clearPairUndo();data.cues=n;shown=40;at=0;active=-999;save();list();status();preview(true)}
 function list(){
  let root=$('cueList');root.replaceChildren();
  data.cues.slice(0,shown).forEach((c,i)=>{
@@ -238,8 +238,60 @@ $('reviewApply').onclick=()=>{
  if($('reviewAdlibs').checked)data.cues.forEach((c,i)=>{if(!c.ko&&!values.has(i)&&C.isAdlib(c.en)){c.translated=true}});
  applyPasted(values);
 };
+let pairProposal=null,pairDraft=null,pairShown=35,pairsUndo=null;
+function clearPairUndo(){pairsUndo=null;$('undoPairs').hidden=true}
+function pairMessage(msg=''){$('pairError').textContent=msg;$('pairError').hidden=!msg}
+function commitPairs(draft){
+ pairsUndo={before:data.cues.map(c=>({...c})),after:JSON.stringify(draft)};
+ data.cues=draft;$('undoPairs').hidden=false;
+ if($('pairBox').open)$('pairBox').close();
+ $('pasteBox').close();save();list();status();preview(true);notify('영어·한글 가사 '+pairProposal.rows.length+'개 적용 완료');
+}
+$('undoPairs').onclick=()=>{
+ if(!pairsUndo)return;
+ if(JSON.stringify(data.cues)!==pairsUndo.after)return notify('이후 자막을 수정해서 자동 되돌리기를 할 수 없어요.');
+ data.cues=pairsUndo.before;clearPairUndo();save();list();status();preview(true);notify('가사 붙여넣기를 되돌렸어요.');
+};
+function pairRange(){return [Number($('pairFrom').value)-1,Number($('pairTo').value)-1]}
+function updatePairPreview(){
+ let mapped=$('pairMode').value==='mapped',[from,to]=pairRange();
+ $('pairFrom').disabled=mapped;$('pairTo').disabled=mapped;pairDraft=null;
+ try{
+  pairDraft=mapped?LyricsPairs.buildMapped(data.cues,pairProposal,duration):LyricsPairs.build(data.cues,pairProposal,from,to,duration);
+  pairMessage();$('pairApply').disabled=false;
+ }catch(e){pairMessage(e.message);$('pairApply').disabled=true}
+ let rows=pairProposal.rows,root=$('pairList');root.replaceChildren();
+ $('pairCount').textContent='붙여넣은 가사 '+rows.length+'개 · '+(mapped?'기존 시간 연결':'선택 범위 시간 배치');
+ if(pairDraft)for(let i=0;i<Math.min(pairShown,rows.length);i++){
+  let r=rows[i],c=pairDraft[mapped?r.index:from+i],el=document.createElement('div');el.className='pairRow';
+  el.textContent=C.time(c.start+data.offset)+' · '+r.en+(r.ko?'\n'+r.ko:'');root.append(el);
+ }
+ $('pairMore').hidden=!pairDraft||pairShown>=rows.length;
+}
+function openPairs(p){
+ pairProposal=p;pairShown=35;
+ $('pairFrom').min=$('pairTo').min='1';$('pairFrom').max=$('pairTo').max=String(data.cues.length);
+ $('pairFrom').value=p.from+1;$('pairTo').value=p.to+1;
+ $('pairMode').options[0].disabled=!p.mapped;$('pairMode').value=p.mode;
+ updatePairPreview();$('pairBox').showModal();
+}
+for(let id of ['pairMode','pairFrom','pairTo'])$(id).addEventListener('input',()=>{pairShown=35;updatePairPreview()});
+$('pairMore').onclick=()=>{pairShown+=35;updatePairPreview()};
+$('pairCancel').onclick=()=>$('pairBox').close();
+$('pairApply').onclick=()=>{if(pairDraft)commitPairs(pairDraft)};
 $('pasteApply').onclick=()=>{
  let raw=$('pasteText').value;
+ try{
+  let p=LyricsPairs.propose(raw,data.cues);
+  if(p){
+   pairProposal=p;
+   if(p.direct){
+    let draft=p.mode==='mapped'?LyricsPairs.buildMapped(data.cues,p,duration):LyricsPairs.build(data.cues,p,p.from,p.to,duration);
+    commitPairs(draft);
+   }else openPairs(p);
+   return;
+  }
+ }catch(e){pasteError(e.message);return}
  try{let ko=C.pasteTranslations(raw,data.cues);applyPasted(ko.map((v,i)=>[i,v]))}
  catch(original){
   try{openReview(LyricsAlign.plan(raw,data.cues))}
@@ -284,7 +336,7 @@ function songEvent(type,raw){
  if(type==='idle'){lock(false);if(pendingSearch){pendingSearch=false;setTimeout(search,250)}return}
  if(type==='error'){notify(o.message);return}
  if(type==='audio'){
-  duration=o.duration/1000;audioName=o.name;hasCover=JSON.parse(Song.state()).cover;data.cues=[];searchResult=null;shown=40;
+  duration=o.duration/1000;audioName=o.name;hasCover=JSON.parse(Song.state()).cover;clearPairUndo();data.cues=[];searchResult=null;shown=40;
   let stem=o.name.replace(/\.[^.]+$/,''),parts=stem.split(/\s+[-–—]\s+/);
   data.artist=o.artist|| (parts.length>1?parts[0]:'');data.title=o.title||(parts.length>1?parts.slice(1).join(' - '):stem);
   at=0;playing=false;setFields();list();save();status();preview(true);

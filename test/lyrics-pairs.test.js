@@ -1,0 +1,27 @@
+const assert=require('node:assert/strict'),P=require('../assets/lyrics-pairs.js');
+const cues=[{start:0,end:2,en:'The rain stopped',ko:''},{start:2,end:4,en:'We walk home',ko:''}];
+let p=P.propose('The rain stopped\n비가 그쳤어\n\nWe walk home\n우린 집으로 걸어가',cues);
+assert.equal(p.direct,true);
+let out=P.build(cues,p,p.from,p.to,4);
+assert.deepEqual(out.map(c=>[c.start,c.end,c.en,c.ko,c.translated]),[[0,2,'The rain stopped','비가 그쳤어',true],[2,4,'We walk home','우린 집으로 걸어가',true]]);
+assert.equal(cues[0].ko,'');
+p=P.propose('The rain stopped\n비가 그쳤어\nWe walk home\n우린 집으로 걸어가',cues);
+assert.equal(p.direct,true);
+p=P.propose('A different spelling\n다른 표기\n\nA second sentence\n두 번째 문장',cues);
+assert.equal(p.direct,true);assert.equal(P.build(cues,p,0,1,4)[1].ko,'두 번째 문장');
+const longer=[{start:0,end:1,en:'Intro',ko:'인트로'},{start:1,end:2,en:'The rain stopped',ko:''},{start:2,end:3,en:'Ooh',ko:'기존'},{start:3,end:4,en:'We walk home',ko:''},{start:4,end:5,en:'Outro',ko:'끝'}];
+p=P.propose('The rain stopped\n비가 그쳤어\n\nWe walk home\n우린 집으로 걸어가',longer);
+assert.equal(p.mode,'mapped');assert.equal(p.direct,true);
+out=P.buildMapped(longer,p,5);
+assert.equal(out[0].ko,'인트로');assert.equal(out[2].ko,'기존');assert.equal(out[3].ko,'우린 집으로 걸어가');assert.equal(out[4].ko,'끝');
+p=P.propose('The rain stopped\n비가 그쳤어\n\nOoh\n\nWe walk home\n우린 집으로',longer);
+assert.equal(p.direct,true);out=P.buildMapped(longer,p,5);assert.equal(out[2].ko,'');assert.equal(out[2].translated,true);
+p=P.propose('Unknown line\n첫 줄\n\nAnother line\n둘째 줄\n\nLast line\n마지막 줄',cues);
+assert.equal(p.direct,false);out=P.build(cues,p,0,1,4);
+assert.equal(out.length,3);assert.deepEqual(out.map(c=>c.ko),['첫 줄','둘째 줄','마지막 줄']);
+assert.equal(out[0].start,0);assert.equal(out.at(-1).end,4);
+for(let i=0;i<out.length;i++){assert.ok(out[i].end>out[i].start);if(i)assert.ok(out[i].start>=out[i-1].end-1e-8)}
+assert.throws(()=>P.build(cues,p,1,0,4),/범위/);
+assert.equal(P.propose('한글만\n두 줄',cues),null);
+assert.equal(P.propose('{"translations":[{"id":0,"ko":"안녕"}]}',cues),null);
+console.log('Paired lyric paste tests passed');

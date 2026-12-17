@@ -11,6 +11,7 @@ fieldset{border:0;padding:0;margin:0;min-width:0}.candidate,.cue{border-bottom:1
 #notice{position:sticky;bottom:0;background:#e2eff4;color:#11202a;border-radius:10px;padding:10px;z-index:4;overflow-wrap:anywhere}
 dialog{border:1px solid #40566d;border-radius:16px;background:#192635;color:#f1f4f7;width:92%;max-width:480px}dialog::backdrop{background:#000a}progress{width:100%;accent-color:#91d7e7}summary{cursor:pointer;font-weight:600}[hidden]{display:none!important}.check{display:flex;gap:8px;align-items:center}
 #reviewBox{max-height:88vh;overflow:auto}#reviewList{max-height:45vh;overflow:auto}.reviewRow{padding:9px 0;border-bottom:1px solid #40566d}.reviewRow input{width:78px}.reviewSource{font-size:13px;overflow-wrap:anywhere;color:#b9dce5;white-space:pre-wrap}.reviewRow textarea{min-height:52px}
+#pairBox{max-height:90vh;overflow:auto}#pairList{max-height:42vh;overflow:auto}.pairRow{padding:8px 0;border-bottom:1px solid #40566d;white-space:pre-wrap;overflow-wrap:anywhere}
 .cue{display:flex;gap:7px;align-items:center}.cue>button:first-child{flex:1;min-width:0}.cue .cueTime{width:auto;padding:8px}
 #timingBox{max-height:90vh;overflow:auto}#timingPreview{width:100%;aspect-ratio:16/9;object-fit:contain;background:#101722;border-radius:9px}.stepRow{display:flex;gap:5px;align-items:center}.stepRow>*{flex:1;min-width:0}.stepRow button{padding:8px 4px}#timingText{white-space:pre-wrap;overflow-wrap:anywhere}#timingError{color:#ffb3b3}
 </style></head><body>
@@ -37,7 +38,8 @@ dialog{border:1px solid #40566d;border-radius:16px;background:#192635;color:#f1f
 <button id="import" class="wide">SRT / LRC 파일 가져오기</button>
 <small id="cueCount">자막 없음</small>
 <div class="row"><button id="copyPrompt">번역 요청문 복사</button><button id="paste">번역 결과 붙여넣기</button></div>
-<small>영어 아래에 한글을 적은 번역문이나 한글만 한 줄씩 붙여넣을 수 있어요.</small>
+<small>영어 한 줄, 바로 아래 한글 한 줄, 다음 가사 전 빈 줄을 넣으면 돼요.</small>
+<button id="undoPairs" class="wide" hidden>방금 가사 붙여넣기 되돌리기</button>
 <details class="card"><summary>API로 자동 번역</summary>
 <p class="muted">OpenAI API 키를 입력하면 가사를 OpenAI로 보내 번역해요. API 사용료가 발생할 수 있어요. 키는 저장하지 않아요.</p>
 <label for="apiKey">OpenAI API 키</label><input type="password" id="apiKey" autocomplete="off" placeholder="sk-…">
@@ -92,10 +94,17 @@ dialog{border:1px solid #40566d;border-radius:16px;background:#192635;color:#f1f
 <div class="row"><button id="timingPrev">이전</button><button id="timingNext">다음</button><button id="timingUndo">되돌리기</button></div>
 <div class="row"><button id="timingClose">닫기</button><button id="timingSave" class="primary">시간 저장</button></div></dialog>
 <dialog id="pasteBox"><h2>번역 가사 붙여넣기</h2>
-<p class="muted">영어와 한글을 번갈아 넣거나, 한글만 자막 순서대로 한 줄씩 넣으세요. 추임새는 한글을 생략할 수 있어요.</p>
+<p class="muted">영어 한 줄 아래에 한글 한 줄을 쓰고 다음 가사 전에 빈 줄을 넣으세요. 붙여넣은 영어와 한글을 함께 적용해요. 추임새는 한글을 생략할 수 있어요.</p>
 <textarea id="pasteText" rows="8" placeholder="영어 가사&#10;한국어 해석&#10;&#10;다음 영어 가사&#10;다음 한국어 해석"></textarea>
 <p id="pasteError" role="alert" hidden style="color:#ffb3b3;white-space:pre-wrap"></p>
 <div class="row"><button id="pasteCancel">취소</button><button id="pasteApply" class="primary">적용</button></div></dialog>
+<dialog id="pairBox"><h2>가사 시간 배치 확인</h2>
+<p class="muted">붙여넣은 영어와 한글을 모두 사용해요. 기존 시간에 연결하거나 선택 범위 안에서 시간을 나눌 수 있어요.</p>
+<label for="pairMode">시간 배치 방식</label><select id="pairMode"><option value="mapped">기존 자막 시간에 연결</option><option value="range">선택 범위를 순서대로 다시 배치</option></select>
+<div class="row"><label>시작 자막 번호<input id="pairFrom" type="number" min="1" step="1"></label><label>끝 자막 번호<input id="pairTo" type="number" min="1" step="1"></label></div>
+<p id="pairCount"></p><div id="pairList"></div><button id="pairMore" class="wide" hidden>더 보기</button>
+<p id="pairError" role="alert" hidden style="color:#ffb3b3"></p>
+<div class="row"><button id="pairCancel">돌아가기</button><button id="pairApply" class="primary">전체 적용</button></div></dialog>
 <dialog id="reviewBox"><h2>번역 연결 확인</h2>
 <p class="muted">원문이 조금 다르거나 일부만 붙여넣은 경우예요. 시간과 원문을 확인하고 자막 번호를 조정하세요. 번호를 비우면 해당 번역은 건너뛰어요.</p>
 <p id="reviewCount"></p><div id="reviewList"></div><button id="reviewMore" class="wide" hidden>더 보기</button>
@@ -103,5 +112,5 @@ dialog{border:1px solid #40566d;border-radius:16px;background:#192635;color:#f1f
 <p id="reviewError" role="alert" hidden style="color:#ffb3b3"></p>
 <div class="row"><button id="reviewCancel">돌아가기</button><button id="reviewApply" class="primary">확인 후 적용</button></div></dialog>
 <dialog id="askBox"><h2 id="askText"></h2><div class="row"><button id="askNo">취소</button><button id="askYes" class="primary">확인</button></div></dialog>
-<script src="lyrics-core.js"></script><script src="lyrics-align.js"></script><script src="lyrics-timing.js"></script><script src="lyrics.js"></script>
+<script src="lyrics-core.js"></script><script src="lyrics-align.js"></script><script src="lyrics-pairs.js"></script><script src="lyrics-timing.js"></script><script src="lyrics.js"></script>
 </body></html>
