@@ -204,7 +204,7 @@ public class Studio extends Activity {
   @JavascriptInterface public void hear(String text,String voice,float speed,float pitch){
    if(busy)return;try{configure(voice,speed,pitch);if(tts.speak(text,0,null,"demo")<0)throw new IOException("음성 재생 실패");}catch(Exception e){js("toast("+JSONObject.quote(e.getMessage())+")");}
   }
-  @JavascriptInterface public void stop(){mic.stopPlayer();if(tts!=null)tts.stop();}
+  @JavascriptInterface public void stop(){mic.stopPlayer();if(tts!=null&&ready)tts.stop();}
   @JavascriptInterface public void abort(){cancel=true;stop();if(latch!=null)latch.countDown();}
   @JavascriptInterface public void begin(int w,int h,boolean audio,boolean ai,String voice,float speed,float pitch,int frameRate){
    if(busy||bundleBusy||autoMedia.busy()||neural.busy()){js("finished('다른 파일 작업 중입니다')");return;}fps=frameRate==15||frameRate==20||frameRate==60?frameRate:30;busy=true;cancel=false;ends.clear();clips.clear();width=w;height=h;sound=audio;stop();
