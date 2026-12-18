@@ -143,3 +143,13 @@ The paste dialog accepts English and Korean on the same line or on separate line
 
 ## Jogic 4.9.8 animated GIF covers
 Choose a GIF with the cover image picker. GIF frames play against the song clock in preview and are composited into the exported MP4, repeating until the song ends. The cover crop, fit and soft expansion settings also apply to GIFs. Static covers and background videos remain selectable. GIF files are limited to 50 MB, 4096 pixels per side, 8.4 megapixels and 2000 frames. This build installs separately as clean498.
+
+## Jogic 4.9.9 preview and export sync
+
+Preview and MP4 now use the same native compositor, video frame selection and
+output frame grid. The audio is converted on import to a shared PCM WAV timeline,
+preserving its sample rate and mono/stereo channels. Playback waits for seeks
+to complete and follows the media clock. Existing audio is prepared on first
+open. Preview rendering may skip frames on slower devices to stay on the audio
+clock. MP4 export uses the selected 15, 24 or 30 fps grid. This build installs
+separately as clean499, so projects in previous app packages remain there.

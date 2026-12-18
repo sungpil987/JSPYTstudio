@@ -20,15 +20,23 @@ public class LyricStudio extends Activity {
  final Handler main=new Handler(Looper.getMainLooper());
  WebView web;File folder,audio,cover,video,gif;SharedPreferences prefs;MediaPlayer player;
  SongGif previewGif;
- volatile String videoMime="video/mp4";SongBackdrop.Preview previewVideo;
- volatile boolean busy,cancel,closed;volatile int position;volatile boolean playing;
+ volatile String videoMime="video/mp4";SongBackdrop.Reader previewVideo;
+ volatile boolean busy,cancel,closed,audioReady,playing,starting;
+ volatile int position,playbackId;
+ final java.util.concurrent.atomic.AtomicInteger requests=new java.util.concurrent.atomic.AtomicInteger();
+ static final class Clock {
+  final long mediaUs,systemNs;final float rate;
+  Clock(long us,long ns,float r){mediaUs=us;systemNs=ns;rate=r;}
+ }
+ volatile Clock anchor;
+ String previewSpec="";SongVideo.Style previewStyle;Typeface previewFont;
  Bitmap previewCover,previewBase;String previewMode="";String pendingText="",pendingName="";
  volatile Typeface selectedFont;
  void event(String type,JSONObject obj){if(closed)return;String call="songEvent("+JSONObject.quote(type)+","+JSONObject.quote(obj.toString())+")";runOnUiThread(()->{if(!closed)web.evaluateJavascript(call,null);});}
  void message(String type,String msg){try{event(type,new JSONObject().put("message",msg==null?"오류":msg));}catch(Exception ignored){}}
  public void onCreate(Bundle b){
   super.onCreate(b);folder=new File(getFilesDir(),"lyricstudio");folder.mkdirs();audio=new File(folder,"source.bin");cover=new File(folder,"cover.jpg");video=new File(folder,"background-video.bin");gif=new File(folder,"cover.gif");
-  prefs=getSharedPreferences("lyricstudio",0);
+  prefs=getSharedPreferences("lyricstudio",0);audioReady=SongAudio.canonical(audio)!=null;
   if(video.isFile())try{videoMime=new SongBackdrop.Info(video).mime;}catch(Exception ignored){}
   File savedFont=SongFont.saved(folder,prefs.getString("fontFile",""));
   if(savedFont!=null&&savedFont.isFile())try{selectedFont=Typeface.createFromFile(savedFont);}catch(RuntimeException ignored){}
@@ -41,22 +49,56 @@ public class LyricStudio extends Activity {
   web.setWebChromeClient(new WebChromeClient());web.addJavascriptInterface(new Bridge(),"Song");setContentView(web);
   web.loadUrl(SongBackdrop.ORIGIN+"/lyrics.html");
  }
+ int clockPosition(){
+  Clock c=anchor;long ms=position;
+  if(c!=null&&playing){
+   double us=c.mediaUs+Math.max(0,System.nanoTime()-c.systemNs)/1000.0*c.rate;
+   ms=Math.max(0,Math.round(us/1000.0));
+  }
+  return (int)Math.min(prefs.getLong("duration",Integer.MAX_VALUE),Math.min(Integer.MAX_VALUE,ms));
+ }
+ void sampleClock(MediaPlayer p){
+  try{
+   MediaTimestamp t=p.getTimestamp();
+   if(t!=null&&t.getMediaClockRate()>0&&t.getAnchorMediaTimeUs()>=0){
+    anchor=new Clock(t.getAnchorMediaTimeUs(),t.getAnchorSystemNanoTime(),t.getMediaClockRate());return;
+   }
+  }catch(Exception ignored){}
+  try{position=p.getCurrentPosition();anchor=new Clock(position*1000L,System.nanoTime(),1f);}
+  catch(Exception ignored){}
+ }
  final Runnable tick=new Runnable(){public void run(){
   if(closed||!playing||player==null)return;
-  try{position=player.getCurrentPosition();if(!player.isPlaying()){playing=false;}}catch(Exception e){playing=false;}
-  if(playing)main.postDelayed(this,100);
+  sampleClock(player);
+  if(clockPosition()>=prefs.getLong("duration",Integer.MAX_VALUE))return;
+  main.postDelayed(this,40);
  }};
- void stopPlayer(){playing=false;main.removeCallbacks(tick);if(player!=null){try{player.release();}catch(Exception ignored){}player=null;}position=0;}
+ void releasePlayer(){
+  playing=false;starting=false;anchor=null;main.removeCallbacks(tick);
+  MediaPlayer p=player;player=null;if(p!=null)try{p.release();}catch(Exception ignored){}
+ }
+ void stopPlayer(){releasePlayer();position=0;}
  void playAt(int ms){
-  if(!audio.isFile()||busy)return;
+  if(!audioReady||!audio.isFile()||busy)return;
+  releasePlayer();
   try{
-   if(player==null){player=new MediaPlayer();player.setDataSource(audio.getPath());player.prepare();
-    player.setOnCompletionListener(p->{playing=false;position=p.getDuration();});}
-   int at=Math.max(0,Math.min(ms,Math.max(0,player.getDuration()-1)));
-   player.seekTo(at,MediaPlayer.SEEK_CLOSEST);position=at;player.start();playing=true;main.removeCallbacks(tick);main.post(tick);
+   MediaPlayer p=new MediaPlayer();player=p;p.setDataSource(audio.getPath());p.prepare();
+   int at=Math.max(0,Math.min(ms,Math.max(0,p.getDuration()-1)));
+   position=at;starting=true;
+   Runnable start=()->{
+    if(player!=p||!starting||busy)return;
+    try{p.start();starting=false;playing=true;sampleClock(p);main.removeCallbacks(tick);main.post(tick);}
+    catch(Exception e){stopPlayer();message("error","재생할 수 없어요");}
+   };
+   p.setOnCompletionListener(done->{if(player==done){position=(int)prefs.getLong("duration",0);releasePlayer();}});
+   p.setOnErrorListener((bad,what,extra)->{if(player==bad){stopPlayer();message("error","재생할 수 없어요");}return true;});
+   p.setOnSeekCompleteListener(done->{if(done==p)start.run();});
+   if(at==0)start.run();else p.seekTo(at,MediaPlayer.SEEK_CLOSEST);
   }catch(Exception e){stopPlayer();message("error","재생할 수 없어요");}
  }
- void pausePlayer(){if(player!=null){try{if(player.isPlaying())player.pause();position=player.getCurrentPosition();}catch(Exception ignored){}}playing=false;main.removeCallbacks(tick);}
+ void pausePlayer(){
+  int at=clockPosition();releasePlayer();position=at;
+ }
  synchronized void clearPreview(){
   if(previewBase!=null){previewBase.recycle();previewBase=null;}if(previewCover!=null){previewCover.recycle();previewCover=null;}
   if(previewVideo!=null){previewVideo.close();previewVideo=null;}
@@ -86,22 +128,35 @@ public class LyricStudio extends Activity {
   if(b==null)throw new IOException("커버 이미지 오류");
   try{writeCover(b);}finally{b.recycle();}
  }
+ void prepareSavedAudio()throws Exception{
+  if(audioReady||!audio.isFile())return;
+  File dest=new File(folder,"timeline.tmp"),raw=new File(folder,"timeline.pcm");
+  try{
+   SongAudio.Pcm pcm=SongAudio.prepare(audio,dest,raw,()->check());
+   long ms=Math.round(pcm.seconds()*1000);
+   if(!dest.renameTo(audio))throw new IOException("음원 저장 실패");
+   prefs.edit().putLong("duration",ms).commit();audioReady=true;
+   event("audioReady",new JSONObject().put("duration",ms));
+  }finally{dest.delete();raw.delete();}
+ }
  void importAudio(Uri uri)throws Exception{
-  File temp=new File(folder,"source.tmp");long bytes=0;
+  File temp=new File(folder,"source.tmp"),dest=new File(folder,"timeline.tmp"),rawPcm=new File(folder,"timeline.pcm");long bytes=0;
   try{
    try(InputStream in=getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(temp)){
     if(in==null)throw new IOException("오디오 파일 열기 실패");byte[] buf=new byte[65536];int n;
-    while((n=in.read(buf))!=-1){bytes+=n;if(bytes>300L*1024*1024)throw new IOException("300MB 이하 음원을 선택하세요");out.write(buf,0,n);}
+    while((n=in.read(buf))!=-1){check();bytes+=n;if(bytes>300L*1024*1024)throw new IOException("300MB 이하 음원을 선택하세요");out.write(buf,0,n);}
    }
-   long ms=SongAudio.duration(temp);String artist="",title="";
+   SongAudio.duration(temp);String artist="",title="";
    MediaMetadataRetriever r=new MediaMetadataRetriever();try{r.setDataSource(temp.getPath());artist=r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST);title=r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE);}catch(Exception ignored){}finally{r.release();}
-   String name=AudioImport.name(this,uri);
+   SongAudio.Pcm pcm=SongAudio.prepare(temp,dest,rawPcm,()->check());
+   long ms=Math.round(pcm.seconds()*1000);String name=AudioImport.name(this,uri);
    boolean replacing=audio.isFile();
-   if(!temp.renameTo(audio))throw new IOException("음원 저장 실패");
+   if(!dest.renameTo(audio))throw new IOException("음원 저장 실패");
+   audioReady=true;
    if(replacing){new AtomicFile(cover).delete();clearPreview();}
    prefs.edit().putLong("duration",ms).putString("name",name).commit();
    JSONObject o=new JSONObject().put("duration",ms).put("name",name).put("artist",artist==null?"":artist).put("title",title==null?"":title);event("audio",o);
-  }finally{temp.delete();}
+  }finally{temp.delete();dest.delete();rawPcm.delete();}
  }
  void importCover(Uri uri)throws Exception{
   InputStream raw=getContentResolver().openInputStream(uri);if(raw==null)throw new IOException("이미지 열기 실패");
@@ -228,27 +283,33 @@ public class LyricStudio extends Activity {
  synchronized String preview(String spec,int ms){
   Bitmap frame=null;
   try{
-   JSONObject obj=new JSONObject(spec);SongVideo.Style style=new SongVideo.Style(obj,selectedFont);
+   if(previewStyle==null||!previewSpec.equals(spec)||previewFont!=selectedFont){
+    previewStyle=new SongVideo.Style(new JSONObject(spec),selectedFont);previewSpec=spec;previewFont=selectedFont;
+   }
+   SongVideo.Style style=previewStyle;
+   int fps=style.fps;
+   if(fps!=15&&fps!=24&&fps!=30)fps=15;
+   long frameIndex=Math.max(0,ms)* (long)fps/1000;
+   long us=SongVideo.frameUs(frameIndex,fps),frameMs=SongVideo.frameMs(frameIndex,fps);
+   int cue=style.at(frameIndex/(double)fps);
    if(gifActive()){
     if(previewGif==null){clearPreview();previewGif=new SongGif(gif);}
-    previewGif.seek(ms);frame=Bitmap.createBitmap(720,405,Bitmap.Config.ARGB_8888);Canvas c=new Canvas(frame);
-    previewGif.draw(c,720,405,style.mode);SongVideo.draw(c,null,720,405,style,style.at(ms/1000.0));
+    previewGif.seek(frameMs);frame=Bitmap.createBitmap(720,405,Bitmap.Config.ARGB_8888);Canvas c=new Canvas(frame);
+    previewGif.draw(c,720,405,style.mode);SongVideo.draw(c,null,720,405,style,cue);
    }else if(videoActive()){
-    if(previewVideo==null){clearPreview();previewVideo=new SongBackdrop.Preview(video);}
-    Bitmap picture=previewVideo.frame(ms);
-    try{
-     frame=Bitmap.createBitmap(720,405,Bitmap.Config.ARGB_8888);Canvas c=new Canvas(frame);
-     SongBackdrop.drawVideo(c,picture,720,405,obj.optString("videoMode","crop"));
-     SongVideo.draw(c,null,720,405,style,style.at(ms/1000.0));
-    }finally{picture.recycle();}
+    if(previewVideo==null){clearPreview();previewVideo=new SongBackdrop.Reader(video);}
+    Bitmap picture=previewVideo.frame(us,720,405);
+    frame=Bitmap.createBitmap(720,405,Bitmap.Config.ARGB_8888);Canvas c=new Canvas(frame);
+    SongBackdrop.drawVideo(c,picture,720,405,style.videoMode);
+    SongVideo.draw(c,null,720,405,style,cue);
    }else{
     if(previewBase==null||!previewMode.equals(style.mode)){clearPreview();if(cover.isFile())previewCover=decodeImage(cover,1600);
      previewBase=SongVideo.background(previewCover,720,405,style.mode);previewMode=style.mode;}
     frame=Bitmap.createBitmap(720,405,Bitmap.Config.ARGB_8888);
-    SongVideo.draw(new Canvas(frame),previewBase,720,405,style,style.at(ms/1000.0));
+    SongVideo.draw(new Canvas(frame),previewBase,720,405,style,cue);
    }
    ByteArrayOutputStream out=new ByteArrayOutputStream();frame.compress(Bitmap.CompressFormat.JPEG,86,out);return Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP);
-  }catch(Exception e){return "";}finally{if(frame!=null)frame.recycle();}
+  }catch(Exception e){Log.w("JogicPreview","Frame failed",e);return "";}finally{if(frame!=null)frame.recycle();}
  }
  synchronized String overlay(String spec,int ms){
   Bitmap frame=null;
@@ -263,9 +324,10 @@ public class LyricStudio extends Activity {
  public class Bridge {
   @JavascriptInterface public String state(){
    try{return backdropState().put("draft",prefs.getString("draft","")).put("duration",audio.isFile()?prefs.getLong("duration",0):0)
-    .put("name",prefs.getString("name","")).put("fontName",selectedFont==null?"":prefs.getString("fontName","")).toString();}catch(Exception e){return "{}";}
+    .put("audioReady",audioReady).put("name",prefs.getString("name","")).put("fontName",selectedFont==null?"":prefs.getString("fontName","")).toString();}catch(Exception e){return "{}";}
   }
   @JavascriptInterface public void save(String s){if(s!=null&&s.length()<=2000000)try{new JSONObject(s);prefs.edit().putString("draft",s).apply();}catch(Exception ignored){}}
+  @JavascriptInterface public void prepareAudio(){work("음원 싱크 준비",()->prepareSavedAudio());}
   @JavascriptInterface public void pickAudio(){runOnUiThread(()->pick(1,"audio/*"));}
   @JavascriptInterface public void pickCover(){runOnUiThread(()->pick(2,"image/*"));}
   @JavascriptInterface public void pickVideo(){runOnUiThread(()->pick(6,"video/*"));}
@@ -303,14 +365,16 @@ public class LyricStudio extends Activity {
   }
   @JavascriptInterface public String overlay(String spec,int ms){if(spec==null||spec.length()>2000000)return "";return LyricStudio.this.overlay(spec,ms);}
   @JavascriptInterface public String preview(String spec,int ms){if(spec==null||spec.length()>2000000)return "";return LyricStudio.this.preview(spec,ms);}
-  @JavascriptInterface public void play(int ms){runOnUiThread(()->playAt(ms));}
+  @JavascriptInterface public int play(int ms){
+   int id=requests.incrementAndGet();runOnUiThread(()->{playAt(ms);playbackId=id;});return id;
+  }
   @JavascriptInterface public void pause(){runOnUiThread(()->pausePlayer());}
-  @JavascriptInterface public String clock(){return position+","+(playing?"1":"0");}
+  @JavascriptInterface public String clock(){return clockPosition()+","+((playing||starting)?"1":"0")+","+playbackId;}
   @JavascriptInterface public void render(String raw){
    if(raw==null||raw.length()>2000000)return;
    work("영상 출력",()->{
     boolean useVideo=videoActive(),useGif=gifActive();
-    if(!audio.isFile()||(!useVideo&&!useGif&&!cover.isFile()))throw new IOException("음원과 커버 또는 영상을 먼저 선택하세요");
+    if(!audioReady||!audio.isFile()||(!useVideo&&!useGif&&!cover.isFile()))throw new IOException("음원과 커버 또는 영상을 먼저 선택하세요");
     JSONObject spec=new JSONObject(raw);File dir=new File(getCacheDir(),"songrender");remove(dir);dir.mkdirs();Bitmap art=null;
     try{
      if(!useVideo&&!useGif)art=decodeImage(cover,2400);

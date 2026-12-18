@@ -10,7 +10,8 @@ import java.nio.ByteBuffer;
 // Sequential decoding for export. Unsupported decoder layouts fall back to Footage.
 final class StreamFrames implements AutoCloseable {
  MediaExtractor extractor;MediaCodec codec;Bitmap bitmap;int[] rgb;byte[][] planesData=new byte[3][];
- long lastRequest=-1,lastFrame=-1;boolean inputDone,outputDone;
+ long lastRequest=-1,lastFrame=-1,originUs,pendingTime;
+ int pending=-1;boolean pendingEnd,inputDone,outputDone;
  int rotation;boolean fullRange,bt709;
  StreamFrames(Context c,String id,int rotation)throws Exception{
   this(c,Uri.parse(Footage.link(c,id)),rotation);
@@ -24,14 +25,15 @@ final class StreamFrames implements AutoCloseable {
    MediaFormat f=null;int track=-1;
    for(int i=0;i<extractor.getTrackCount();i++){MediaFormat t=extractor.getTrackFormat(i);String m=t.getString(MediaFormat.KEY_MIME);if(m!=null&&m.startsWith("video/")){track=i;f=t;break;}}
    if(f==null)throw new IOException("영상 트랙 없음");
-   extractor.selectTrack(track);String mime=f.getString(MediaFormat.KEY_MIME);
+   extractor.selectTrack(track);originUs=Math.max(0,extractor.getSampleTime());String mime=f.getString(MediaFormat.KEY_MIME);
    if(f.containsKey(MediaFormat.KEY_ROTATION))f.removeKey(MediaFormat.KEY_ROTATION);
    f.setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
    codec=MediaCodec.createDecoderByType(mime);codec.configure(f,null,null,0);codec.start();
   }catch(Exception e){close();throw e;}
  }
  void seek(long time)throws Exception{
-  if(lastRequest>=0)codec.flush();extractor.seekTo(time,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+  if(pending>=0){codec.releaseOutputBuffer(pending,false);pending=-1;}
+  if(lastRequest>=0)codec.flush();extractor.seekTo(time+originUs,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
   inputDone=outputDone=false;lastFrame=-1;
  }
  static int clip(int n){return Math.max(0,Math.min(255,n));}
@@ -67,13 +69,26 @@ final class StreamFrames implements AutoCloseable {
   }
   bitmap.setPixels(rgb,0,dw,0,0,dw,dh);return bitmap;
  }
+ // Use the frame whose presentation interval contains the requested time.
+ // Keep the next decoded buffer until its timestamp is reached.
  Bitmap frame(long time,int w,int h)throws Exception{
   time=Math.max(0,time);
   if(lastRequest<0||time<lastRequest||time-lastRequest>2000000L)seek(time);
   lastRequest=time;
-  if(bitmap!=null&&lastFrame>=time)return bitmap;
   MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();long activity=android.os.SystemClock.elapsedRealtime();
-  while(!outputDone){
+  while(true){
+   if(pending>=0){
+    if(pendingTime>time&&bitmap!=null&&lastFrame>=0)return bitmap;
+    int slot=pending;pending=-1;
+    try{
+     Image im=codec.getOutputImage(slot);if(im==null)throw new IOException("YUV 이미지 미지원");
+     try{convert(im,w,h);}finally{im.close();}
+     lastFrame=pendingTime;if(pendingEnd)outputDone=true;
+    }finally{codec.releaseOutputBuffer(slot,false);}
+    if(lastFrame>=time)return bitmap;
+    continue;
+   }
+   if(outputDone){if(bitmap!=null&&lastFrame>=0)return bitmap;throw new IOException("영상 프레임 없음");}
    boolean moved=false;
    if(!inputDone){int in=codec.dequeueInputBuffer(1000);if(in>=0){
     ByteBuffer b=codec.getInputBuffer(in);if(b==null)throw new IOException("영상 디코더 입력 오류");
@@ -86,20 +101,15 @@ final class StreamFrames implements AutoCloseable {
     fullRange=f.containsKey(MediaFormat.KEY_COLOR_RANGE)&&f.getInteger(MediaFormat.KEY_COLOR_RANGE)==MediaFormat.COLOR_RANGE_FULL;
     bt709=f.containsKey(MediaFormat.KEY_COLOR_STANDARD)&&f.getInteger(MediaFormat.KEY_COLOR_STANDARD)==MediaFormat.COLOR_STANDARD_BT709;moved=true;
    }else if(out>=0){
-    try{
-     if(info.size>0&&(info.flags&MediaCodec.BUFFER_FLAG_CODEC_CONFIG)==0&&info.presentationTimeUs>=time){
-      Image im=codec.getOutputImage(out);if(im==null)throw new IOException("YUV 이미지 미지원");
-      try{convert(im,w,h);}finally{im.close();}
-      lastFrame=info.presentationTimeUs;return bitmap;
-     }
-     if((info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0)outputDone=true;
-    }finally{codec.releaseOutputBuffer(out,false);}moved=true;
+    boolean eos=(info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0;
+    if(info.size>0&&(info.flags&MediaCodec.BUFFER_FLAG_CODEC_CONFIG)==0){
+     pending=out;pendingTime=Math.max(0,info.presentationTimeUs-originUs);pendingEnd=eos;
+    }else{codec.releaseOutputBuffer(out,false);if(eos)outputDone=true;}
+    moved=true;
    }
    if(moved)activity=android.os.SystemClock.elapsedRealtime();
    else if(android.os.SystemClock.elapsedRealtime()-activity>15000)throw new IOException("영상 디코더 응답 지연");
   }
-  if(bitmap!=null&&lastFrame>=0)return bitmap;
-  throw new IOException("영상 프레임 없음");
  }
  public void close(){
   if(codec!=null){try{codec.stop();}catch(Exception ignored){}codec.release();codec=null;}

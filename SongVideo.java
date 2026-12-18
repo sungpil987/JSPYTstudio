@@ -13,11 +13,11 @@ final class SongVideo {
   Cue(JSONObject o){start=o.optDouble("start",0);end=o.optDouble("end",0);en=o.optString("en","");ko=o.optString("ko","");}
  }
  static final class Style {
-  final ArrayList<Cue> cues=new ArrayList<>();final String mode;final int color;final float size,margin,opacity;final boolean italic,english,korean;final double offset;
+  final ArrayList<Cue> cues=new ArrayList<>();final String mode,videoMode;final int color,fps;final float size,margin,opacity;final boolean italic,english,korean;final double offset;
   final Typeface englishFace,koreanFace;
   Style(JSONObject o)throws Exception{this(o,null);}
   Style(JSONObject o,Typeface custom)throws Exception{
-   mode=o.optString("mode","soft");int c=0xffffd632;try{c=Color.parseColor(o.optString("color","#FFD632"));}catch(Exception ignored){}color=c;
+   mode=o.optString("mode","soft");videoMode=o.optString("videoMode","crop");fps=o.optInt("fps",15);int c=0xffffd632;try{c=Color.parseColor(o.optString("color","#FFD632"));}catch(Exception ignored){}color=c;
    size=(float)Math.max(.018,Math.min(.075,o.optDouble("size",.038)));
    margin=(float)Math.max(.025,Math.min(.45,o.optDouble("margin",.055)));
    opacity=(float)Math.max(0,Math.min(1,o.optDouble("opacity",.5)));
@@ -34,6 +34,8 @@ final class SongVideo {
   }
   int at(double time){double t=time-offset;int lo=0,hi=cues.size()-1,found=-1;while(lo<=hi){int m=(lo+hi)>>>1;if(cues.get(m).start<=t){found=m;lo=m+1;}else hi=m-1;}return found>=0&&t<cues.get(found).end?found:-1;}
  }
+ static long frameUs(long frame,int fps){return frame*1000000L/fps;}
+ static long frameMs(long frame,int fps){return frame*1000L/fps;}
  static RectF crop(Bitmap b,float w,float h){
   float scale=Math.max(w/b.getWidth(),h/b.getHeight()),cw=w/scale,ch=h/scale;
   return new RectF((b.getWidth()-cw)/2,(b.getHeight()-ch)/2,(b.getWidth()+cw)/2,(b.getHeight()+ch)/2);
@@ -132,7 +134,7 @@ final class SongVideo {
  static void render(File audio,Bitmap cover,File video,File gif,JSONObject spec,File work,SongAudio.Check check,Movie.Progress progress,Typeface font)throws Exception{
   Style style=new Style(spec,font);int w=spec.optInt("width",1280),h=spec.optInt("height",720),fps=spec.optInt("fps",15);
   if(!((w==1280&&h==720)||(w==1920&&h==1080))||!(fps==15||fps==24||fps==30))throw new IOException("출력 설정 오류");
-  progress.check(1);SongAudio.Pcm pcm=SongAudio.decode(audio,new File(work,"song.pcm"),check);
+  progress.check(1);SongAudio.Pcm pcm=SongAudio.timeline(audio,new File(work,"song.pcm"),check);
   check.run();progress.check(10);
   MediaFormat vf=MediaFormat.createVideoFormat("video/avc",w,h);
   vf.setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
@@ -142,7 +144,7 @@ final class SongVideo {
   Bitmap base=video==null&&gif==null?background(cover,w,h,style.mode):null,frameBitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
   SongBackdrop.Reader moving=null;SongGif gifReader=null;long lastStamp=Long.MIN_VALUE;
   MediaMuxer mux=null;Movie.Track v=null,a=null;
-  try(InputStream in=new BufferedInputStream(new FileInputStream(pcm.file),65536)){
+  try(InputStream in=pcm.open()){
    if(video!=null)moving=new SongBackdrop.Reader(video);
    if(gif!=null)gifReader=new SongGif(gif);
    mux=new MediaMuxer(new File(work,"out.mp4").getPath(),MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
@@ -159,21 +161,21 @@ final class SongVideo {
      if(!v.inputDone){
       int cue=style.at(frame/(double)fps);
       if(gifReader!=null){
-       int index=gifReader.seek(frame*1000L/fps);
+       int index=gifReader.seek(frameMs(frame,fps));
        if(cue!=lastCue||index!=lastStamp){
         gifReader.draw(canvas,w,h,style.mode);draw(canvas,null,w,h,style,cue);
         yuv=Movie.yuv(frameBitmap,w,h,yuv,rgb);lastCue=cue;lastStamp=index;
        }
       }else if(moving!=null){
-       Bitmap picture=moving.frame(frame*1000000L/fps,w,h);
+       Bitmap picture=moving.frame(frameUs(frame,fps),w,h);
        if(cue!=lastCue||moving.stamp!=lastStamp){
-        SongBackdrop.drawVideo(canvas,picture,w,h,spec.optString("videoMode","crop"));
+        SongBackdrop.drawVideo(canvas,picture,w,h,style.videoMode);
         draw(canvas,null,w,h,style,cue);yuv=Movie.yuv(frameBitmap,w,h,yuv,rgb);lastCue=cue;lastStamp=moving.stamp;
        }
       }else if(cue!=lastCue){draw(canvas,base,w,h,style,cue);yuv=Movie.yuv(frameBitmap,w,h,yuv,rgb);lastCue=cue;}
       Movie.fill(v.c.getInputImage(slot),yuv,w,h);
      }
-     v.c.queueInputBuffer(slot,0,v.inputDone?0:w*h*3/2,frame*1000000L/fps,v.inputDone?MediaCodec.BUFFER_FLAG_END_OF_STREAM:0);
+     v.c.queueInputBuffer(slot,0,v.inputDone?0:w*h*3/2,frameUs(frame,fps),v.inputDone?MediaCodec.BUFFER_FLAG_END_OF_STREAM:0);
      if(!v.inputDone)frame++;
     }
     if(!a.inputDone&&(bytes/(double)(pcm.rate*pcm.channels*2)<frame/(double)fps+1||v.inputDone)&&(slot=a.c.dequeueInputBuffer(1000))>=0){

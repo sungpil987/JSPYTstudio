@@ -153,23 +153,50 @@ public class Smoke extends Instrumentation {
    f.setLength(0);int count=43200;header.invoke(null,f,count*2L);
    for(int i=0;i<count;i++)f.writeShort(Short.reverseBytes((short)(8000*Math.sin(i*2*Math.PI*220/24000))));
   }
+  java.lang.reflect.Method importAudio=lyric.getClass().getDeclaredMethod("importAudio",android.net.Uri.class);
+  importAudio.setAccessible(true);importAudio.invoke(lyric,android.net.Uri.fromFile(source));
+  waitFor("audioReady && duration>1.7");
+  java.lang.reflect.Method play=lyric.getClass().getDeclaredMethod("playAt",int.class);
+  java.lang.reflect.Method pause=lyric.getClass().getDeclaredMethod("pausePlayer");
+  java.lang.reflect.Method clock=lyric.getClass().getDeclaredMethod("clockPosition");
+  java.lang.reflect.Field playing=lyric.getClass().getDeclaredField("playing");
+  play.setAccessible(true);pause.setAccessible(true);clock.setAccessible(true);playing.setAccessible(true);
+  runOnMainSync(()->{try{play.invoke(lyric,600);}catch(Exception e){throw new RuntimeException(e);}});
+  for(int i=0;i<100&&!playing.getBoolean(lyric);i++)Thread.sleep(50);
+  if(!playing.getBoolean(lyric))throw new Exception("Playback seek did not start");
+  Thread.sleep(220);int pos=(Integer)clock.invoke(lyric);
+  if(pos<650||pos>1500)throw new Exception("Playback clock after seek: "+pos);
+  runOnMainSync(()->{try{pause.invoke(lyric);}catch(Exception e){throw new RuntimeException(e);}});
+  int paused=(Integer)clock.invoke(lyric);Thread.sleep(100);
+  if((Integer)clock.invoke(lyric)!=paused)throw new Exception("Paused clock moved");
   java.lang.reflect.Method importVideo=lyric.getClass().getDeclaredMethod("importVideo",android.net.Uri.class);importVideo.setAccessible(true);
   importVideo.invoke(lyric,android.net.Uri.fromFile(fixture));
-  waitFor("backdrop==='video' && hasVideo && videoReady && !document.getElementById('videoStage').hidden");
+  waitFor("backdrop==='video' && hasVideo && !document.getElementById('preview').hidden");
   eval("seekSong(.95,false)");
-  waitFor("Math.abs(document.getElementById('backdropVideo').currentTime-.15)<.15");
+  waitFor("Math.abs(at-.95)<.001");
+  java.lang.reflect.Method preview=lyric.getClass().getDeclaredMethod("preview",String.class,int.class);preview.setAccessible(true);
   Class<?> video=cl.loadClass("kr.jspyt.studio.SongVideo"),check=cl.loadClass("kr.jspyt.studio.SongAudio$Check"),progress=cl.loadClass("kr.jspyt.studio.Movie$Progress");
   Object noop=java.lang.reflect.Proxy.newProxyInstance(cl,new Class<?>[]{check,progress},(proxy,method,args)->null);
   java.lang.reflect.Method render=video.getDeclaredMethod("render",java.io.File.class,android.graphics.Bitmap.class,java.io.File.class,org.json.JSONObject.class,java.io.File.class,check,progress,android.graphics.Typeface.class);
   render.setAccessible(true);
   org.json.JSONObject spec=new org.json.JSONObject().put("width",1280).put("height",720).put("fps",15).put("videoMode","crop")
    .put("cues",new org.json.JSONArray().put(new org.json.JSONObject().put("start",0).put("end",1.7).put("en","Test").put("ko","테스트")));
+  long[] previewTimes={100,350,399,400,550,950,1350};boolean[] previewRed={true,true,true,false,false,true,false};
+  for(int i=0;i<previewTimes.length;i++){
+   String jpg=(String)preview.invoke(lyric,spec.toString(),(int)previewTimes[i]);
+   byte[] bytes=android.util.Base64.decode(jpg,android.util.Base64.DEFAULT);
+   android.graphics.Bitmap b=android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length);
+   if(b==null)throw new Exception("Missing video preview");
+   int c=b.getPixel(b.getWidth()/2,b.getHeight()/4);b.recycle();
+   int rr=android.graphics.Color.red(c),bb=android.graphics.Color.blue(c);
+   if(previewRed[i]?rr<bb+70:bb<rr+70)throw new Exception("Video preview mismatch at "+previewTimes[i]+": "+c);
+  }
   try{
    render.invoke(null,source,null,fixture,spec,dir,noop,noop,null);
    android.media.MediaMetadataRetriever r=new android.media.MediaMetadataRetriever();
    try{
     r.setDataSource(new java.io.File(dir,"out.mp4").getPath());
-    long[] times={100000,550000,950000,1350000};boolean[] red={true,false,true,false};
+    long[] times={100000,350000,400000,550000,950000,1350000};boolean[] red={true,true,false,false,true,false};
     for(int i=0;i<times.length;i++){
      android.graphics.Bitmap b=r.getScaledFrameAtTime(times[i],android.media.MediaMetadataRetriever.OPTION_CLOSEST,320,180);
      if(b==null)throw new Exception("Missing video frame");
@@ -206,7 +233,11 @@ public class Smoke extends Instrumentation {
    Class<?> imp=cl.loadClass("kr.jspyt.studio.AudioImport");
    java.lang.reflect.Method header=imp.getDeclaredMethod("header",java.io.DataOutput.class,long.class);header.setAccessible(true);
    f.setLength(0);int count=43200;header.invoke(null,f,count*2L);
-   for(int i=0;i<count;i++)f.writeShort(Short.reverseBytes((short)(8000*Math.sin(i*2*Math.PI*220/24000))));
+   for(int i=0;i<count;i++){
+    int phase=i%12000;boolean pulse=phase>=4800&&phase<6240;
+    short value=(short)(pulse?12000*Math.sin(i*2*Math.PI*1000/24000):0);
+    f.writeShort(Short.reverseBytes(value));
+   }
   }
   Class<?> video=cl.loadClass("kr.jspyt.studio.SongVideo"),check=cl.loadClass("kr.jspyt.studio.SongAudio$Check"),progress=cl.loadClass("kr.jspyt.studio.Movie$Progress");
   Object noop=java.lang.reflect.Proxy.newProxyInstance(cl,new Class<?>[]{check,progress},(proxy,method,args)->null);
@@ -214,6 +245,12 @@ public class Smoke extends Instrumentation {
   render.setAccessible(true);
   try{
    render.invoke(null,source,null,null,fixture,spec,dir,noop,noop,null);
+   java.io.File external=lyric.getExternalFilesDir(null);
+   if(external==null)throw new Exception("External test storage unavailable");
+   try(java.io.InputStream in=new java.io.FileInputStream(new java.io.File(dir,"out.mp4"));
+       java.io.OutputStream out=new java.io.FileOutputStream(new java.io.File(external,"jogic-sync-test.mp4"))){
+    byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
+   }
    android.media.MediaMetadataRetriever r=new android.media.MediaMetadataRetriever();
    try{
     r.setDataSource(new java.io.File(dir,"out.mp4").getPath());
@@ -232,7 +269,7 @@ public class Smoke extends Instrumentation {
    throw new Exception("GIF color mismatch "+c+" channel "+channel);
  }
  void checkPlainPaste()throws Exception{
-  Activity lyric=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean498","kr.jspyt.studio.LyricStudio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+  Activity lyric=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean499","kr.jspyt.studio.LyricStudio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
   java.lang.reflect.Field web=lyric.getClass().getDeclaredField("web");web.setAccessible(true);
   runOnMainSync(()->{try{page=(WebView)web.get(lyric);}catch(Exception e){throw new RuntimeException(e);}});
   waitFor("typeof LyricsCore==='object' && typeof pasteError==='function'");
@@ -297,7 +334,7 @@ public class Smoke extends Instrumentation {
  public void onStart(){
   Bundle b=new Bundle();
   try{
-   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean498","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean499","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
    runOnMainSync(()->page=(WebView)((ViewGroup)((ViewGroup)act.findViewById(android.R.id.content)).getChildAt(0)).getChildAt(0));
    waitFor("typeof startNeural==='function' && typeof startAuto==='function' && !!window.Phone");
    checkMusic(act);b.putString("music_import_preview_long","PASS");
@@ -343,7 +380,7 @@ public class Smoke extends Instrumentation {
    b.putString("recorded",eval("desc.textContent"));
    eval("renderBox.close();window.removalClip=scene().clip;window.removalAudio=scene().audioId;removeBackground('video')");waitFor("!p.scenes[0].clip && !p.scenes[0].follow && p.scenes[1].clip===window.removalClip && !p.scenes[1].follow && p.scenes[0].audioId===window.removalAudio && !dirty");eval("scene().clip=window.removalClip;scene().duration=2;scene().clipLength=1;scene().start=0;p.scenes[1].follow=true;change();refresh();removeBackground('chain')");waitFor("p.scenes.every(a=>!a.clip) && scene().audioId===window.removalAudio && !dirty");eval("scene().clip=window.removalClip;scene().duration=2;scene().clipLength=1;change();persist();refresh()");b.putString("video_removal","PASS");
    String audio=(String)new org.json.JSONTokener(eval("scene().audioId")).nextValue();Class<?> vb=act.getClassLoader().loadClass("kr.jspyt.studio.VoiceBatch");java.lang.reflect.Method split=vb.getDeclaredMethod("splitFile",act.getClass(),java.io.File.class,String.class);split.setAccessible(true);org.json.JSONArray parts=(org.json.JSONArray)split.invoke(null,act,new java.io.File(app.getFilesDir(),"audio/"+audio+".wav"),"{\"weights\":[1,1]}");if(parts.length()!=2)throw new Exception("Voice split failed");b.putString("voice_split","PASS");
-   Class<?> bc=act.getClassLoader().loadClass("kr.jspyt.studio.BundleIO");java.lang.reflect.Method write=bc.getDeclaredMethod("write",act.getClass(),String.class,java.io.OutputStream.class),restore=bc.getDeclaredMethod("restore",act.getClass(),java.io.InputStream.class);write.setAccessible(true);restore.setAccessible(true);String payload=(String)new org.json.JSONTokener(eval("packed()")).nextValue();java.io.ByteArrayOutputStream archive=new java.io.ByteArrayOutputStream();write.invoke(null,act,payload,archive);String imported=(String)restore.invoke(null,act,new java.io.ByteArrayInputStream(archive.toByteArray()));waitFor("JSON.parse(phone.read('"+imported+"')).scenes.length===2");b.putString("backup","PASS");eval("renderBox.close();goHome();start({title:'60fps test',fps:60,audio:false,scenes:[{type:6,blank:true,seconds:1,caption:'60 fps'}]})");waitFor("p.fps===60");if("true".equals(eval("phone.supportsRate(1280,720,60)"))){eval("output();begin(false)");waitFor("!running && desc.textContent.startsWith('Movies/')");b.putString("fps60",eval("desc.textContent"));}else b.putString("fps60","encoder unsupported");checkSentenceTiming(act);b.putString("sentence_timing","PASS");checkSong(act);checkPlainPaste();b.putString("plain_lyric_paste","PASS");b.putString("jogic_video","PASS");b.putString("jogic_gif","PASS");b.putString("verification","PASS");finish(-1,b);
+   Class<?> bc=act.getClassLoader().loadClass("kr.jspyt.studio.BundleIO");java.lang.reflect.Method write=bc.getDeclaredMethod("write",act.getClass(),String.class,java.io.OutputStream.class),restore=bc.getDeclaredMethod("restore",act.getClass(),java.io.InputStream.class);write.setAccessible(true);restore.setAccessible(true);String payload=(String)new org.json.JSONTokener(eval("packed()")).nextValue();java.io.ByteArrayOutputStream archive=new java.io.ByteArrayOutputStream();write.invoke(null,act,payload,archive);String imported=(String)restore.invoke(null,act,new java.io.ByteArrayInputStream(archive.toByteArray()));waitFor("JSON.parse(phone.read('"+imported+"')).scenes.length===2");b.putString("backup","PASS");eval("renderBox.close();goHome();start({title:'60fps test',fps:60,audio:false,scenes:[{type:6,blank:true,seconds:1,caption:'60 fps'}]})");waitFor("p.fps===60");if("true".equals(eval("phone.supportsRate(1280,720,60)"))){eval("output();begin(false)");waitFor("!running && desc.textContent.startsWith('Movies/')");b.putString("fps60",eval("desc.textContent"));}else b.putString("fps60","encoder unsupported");checkSentenceTiming(act);b.putString("sentence_timing","PASS");checkSong(act);checkPlainPaste();b.putString("plain_lyric_paste","PASS");b.putString("jogic_video","PASS");b.putString("jogic_gif","PASS");b.putString("jogic_sync","PASS");b.putString("verification","PASS");finish(-1,b);
   }catch(Throwable e){b.putString("error",android.util.Log.getStackTraceString(e));finish(0,b);}
  }
 }

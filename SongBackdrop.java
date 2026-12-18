@@ -14,7 +14,7 @@ final class SongBackdrop {
  static final long LIMIT=1024L*1024*1024;
  static final String ORIGIN="https://jogic.local";
  static final class Info {
-  final long durationUs;final int rotation;final String mime;
+  final long durationUs;final int rotation,width,height;final String mime;
   Info(File file)throws Exception{
    MediaMetadataRetriever r=new MediaMetadataRetriever();MediaExtractor ex=new MediaExtractor();
    try{
@@ -23,6 +23,9 @@ final class SongBackdrop {
     long trackDuration=0;
     String rot=r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
     rotation=rot==null?0:((Integer.parseInt(rot)%360)+360)%360;
+    String sw=r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH),sh=r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
+    int rawW=sw==null?0:Integer.parseInt(sw),rawH=sh==null?0:Integer.parseInt(sh);
+    width=rotation==90||rotation==270?rawH:rawW;height=rotation==90||rotation==270?rawW:rawH;
     boolean video=false;for(int i=0;i<ex.getTrackCount();i++){
      MediaFormat f=ex.getTrackFormat(i);String m=f.getString(MediaFormat.KEY_MIME);if(m!=null&&m.startsWith("video/")){
       video=true;if(f.containsKey(MediaFormat.KEY_DURATION))trackDuration=f.getLong(MediaFormat.KEY_DURATION);break;}
@@ -53,25 +56,15 @@ final class SongBackdrop {
    long t=loopTime(elapsed,info.durationUs);
    if(stream!=null)try{Bitmap b=stream.frame(t,w,h);stamp=stream.lastFrame;return b;}catch(Exception e){stream.close();stream=null;}
    if(owned!=null){owned.recycle();owned=null;}
-   owned=fallback.getScaledFrameAtTime(t,MediaMetadataRetriever.OPTION_CLOSEST,Math.max(2,w),Math.max(2,h));
-   if(owned==null)owned=fallback.getScaledFrameAtTime(t,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,Math.max(2,w),Math.max(2,h));
+   double scale=info.width>0&&info.height>0?Math.min(1,Math.max(w/(double)info.width,h/(double)info.height)):1;
+   int sw=Math.max(2,info.width>0?(int)Math.round(info.width*scale):w);
+   int sh=Math.max(2,info.height>0?(int)Math.round(info.height*scale):h);
+   owned=fallback.getScaledFrameAtTime(t,MediaMetadataRetriever.OPTION_CLOSEST,sw,sh);
+   if(owned==null)owned=fallback.getScaledFrameAtTime(t,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,sw,sh);
    if(owned==null)throw new IOException("영상 프레임을 읽지 못했어요. MP4 영상을 선택하세요");
    stamp=t;return owned;
   }
   public void close(){if(stream!=null){stream.close();stream=null;}if(owned!=null){owned.recycle();owned=null;}try{fallback.release();}catch(Exception ignored){}}
- }
- static final class Preview implements AutoCloseable {
-  final MediaMetadataRetriever media=new MediaMetadataRetriever();final Info info;
-  Preview(File f)throws Exception{
-   info=new Info(f);try{media.setDataSource(f.getPath());}catch(Exception e){close();throw e;}
-  }
-  Bitmap frame(long ms)throws IOException{
-   long t=loopTime(Math.max(0,ms)*1000L,info.durationUs);
-   Bitmap b=media.getScaledFrameAtTime(t,MediaMetadataRetriever.OPTION_CLOSEST,720,405);
-   if(b==null)b=media.getScaledFrameAtTime(t,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,720,405);
-   if(b==null)throw new IOException("영상 미리보기 실패");return b;
-  }
-  public void close(){try{media.release();}catch(Exception ignored){}}
  }
  static InputStream slice(File f,long start,long count)throws IOException{
   RandomAccessFile in=new RandomAccessFile(f,"r");in.seek(start);
