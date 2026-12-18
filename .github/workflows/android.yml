@@ -53,3 +53,11 @@ jobs:
           done
           adb shell input keyevent 82
           bash test/check.sh
+
+      - name: Save sync diagnostic on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Jogic-sync-diagnostic
+          path: build/jogic-sync-test.mp4
+          if-no-files-found: ignore

@@ -105,8 +105,9 @@ final class Movie {
  }
  static class Track {
   MediaCodec c; int id=-1; boolean inputDone,done; MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
-  Track(MediaFormat fmt)throws Exception{
-   String codec=new MediaCodecList(MediaCodecList.REGULAR_CODECS).findEncoderForFormat(fmt);c=codec==null?MediaCodec.createEncoderByType(fmt.getString(MediaFormat.KEY_MIME)):MediaCodec.createByCodecName(codec);
+  Track(MediaFormat fmt)throws Exception{this(fmt,null);}
+  Track(MediaFormat fmt,String selected)throws Exception{
+   String codec=selected!=null?selected:new MediaCodecList(MediaCodecList.REGULAR_CODECS).findEncoderForFormat(fmt);c=codec==null?MediaCodec.createEncoderByType(fmt.getString(MediaFormat.KEY_MIME)):MediaCodec.createByCodecName(codec);
    try{c.configure(fmt,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);c.start();}catch(Exception e){c.release();throw e;}
   }
   boolean drain(MediaMuxer mux,boolean ready)throws Exception{

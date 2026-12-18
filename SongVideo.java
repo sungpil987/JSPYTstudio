@@ -141,6 +141,7 @@ final class SongVideo {
   vf.setInteger(MediaFormat.KEY_BIT_RATE,w>1280?9000000:4500000);vf.setInteger(MediaFormat.KEY_FRAME_RATE,fps);vf.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,4);
   MediaFormat af=MediaFormat.createAudioFormat("audio/mp4a-latm",pcm.rate,pcm.channels);
   af.setInteger(MediaFormat.KEY_AAC_PROFILE,MediaCodecInfo.CodecProfileLevel.AACObjectLC);af.setInteger(MediaFormat.KEY_BIT_RATE,pcm.channels==2?192000:96000);
+  AacTimeline.Result sync=AacTimeline.measure(af,pcm.rate,pcm.channels,check);
   Bitmap base=video==null&&gif==null?background(cover,w,h,style.mode):null,frameBitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
   SongBackdrop.Reader moving=null;SongGif gifReader=null;long lastStamp=Long.MIN_VALUE;
   MediaMuxer mux=null;Movie.Track v=null,a=null;
@@ -148,7 +149,7 @@ final class SongVideo {
    if(video!=null)moving=new SongBackdrop.Reader(video);
    if(gif!=null)gifReader=new SongGif(gif);
    mux=new MediaMuxer(new File(work,"out.mp4").getPath(),MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
-   v=new Movie.Track(vf);a=new Movie.Track(af);
+   v=new Movie.Track(vf);a=new Movie.Track(af,sync.codec);
    int total=(int)Math.ceil(pcm.seconds()*fps),frame=0,lastCue=Integer.MIN_VALUE,lastPct=-1;
    byte[][] yuv=null;int[] rgb=new int[w*h];long bytes=0,activity=android.os.SystemClock.elapsedRealtime();boolean started=false;byte[] buf=new byte[8192];Canvas canvas=new Canvas(frameBitmap);
    while(!v.done||!a.done){
@@ -188,9 +189,10 @@ final class SongVideo {
     }
     if(moved)activity=android.os.SystemClock.elapsedRealtime();else if(android.os.SystemClock.elapsedRealtime()-activity>30000)throw new IOException("인코더 응답 지연 · 720p로 다시 시도하세요");
    }
-   mux.stop();progress.check(99);
+   mux.stop();
   }finally{
    if(a!=null)a.c.release();if(v!=null)v.c.release();if(mux!=null)mux.release();if(moving!=null)moving.close();if(gifReader!=null)gifReader.close();if(base!=null)base.recycle();frameBitmap.recycle();
   }
+  Mp4AudioEdit.apply(new File(work,"out.mp4"),sync.delay,pcm.rate,pcm.frames,check);progress.check(99);
  }
 }

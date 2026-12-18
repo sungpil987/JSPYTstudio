@@ -153,3 +153,6 @@ to complete and follows the media clock. Existing audio is prepared on first
 open. Preview rendering may skip frames on slower devices to stay on the audio
 clock. MP4 export uses the selected 15, 24 or 30 fps grid. This build installs
 separately as clean499, so projects in previous app packages remain there.
+
+AAC export measures encoder priming on the device and writes an MP4 audio edit
+list to remove the measured delay while preserving the decoder preroll.
