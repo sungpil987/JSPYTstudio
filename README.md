@@ -156,3 +156,12 @@ separately as clean499, so projects in previous app packages remain there.
 
 AAC export measures encoder priming on the device and writes an MP4 audio edit
 list to remove the measured delay while preserving the decoder preroll.
+
+## Jogic 4.9.10 manual lyrics
+
+Select an audio file, seek to a position and choose manual entry. Add English
+and Korean text with start and end times, or capture the current playback
+position. Multiple lines can be pasted and timed by tapping their starts and
+ends during playback. Existing cues can be edited, deleted and restored.
+Overlapping cues require confirmation before replacement. SRT/LRC import
+remains available. This build installs separately as clean4910.

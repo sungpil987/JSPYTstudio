@@ -45,6 +45,7 @@ function preview(force=false){
    if(!jpg){if(forceNow)notify('미리보기 프레임을 읽지 못했어요.');return}
    let src='data:image/jpeg;base64,'+jpg;$('preview').src=src;
    if($('timingBox').open)$('timingPreview').src=src;
+   if($('manualBox').open)$('manualPreview').src=src;
    lastPreviewCue=idx;lastPreviewFrame=frame;
   }catch(e){if(forceNow)notify('미리보기 실패')}
  });
@@ -57,6 +58,8 @@ function status(){ $('audioName').textContent=duration?audioName+' · '+time(dur
  $('useCover').disabled=!hasCover||backdrop==='cover';$('useVideo').disabled=!hasVideo||backdrop==='video';
  $('seek').max=Math.max(1,duration);$('seek').value=at;$('clock').textContent=time(at)+' / '+time(duration);
  $('play').textContent=playing?'Ⅱ':'▶';$('play').disabled=busy||!duration;
+ $('quickManual').disabled=$('manual').disabled=$('manualBatchOpen').disabled=busy||!duration;
+ if($('manualBox').open)manualStatus();
  if($('timingBox').open){$('timingSeek').max=Math.max(1,duration);$('timingSeek').value=at;$('timingClock').textContent=clockTime(at);$('timingPlay').textContent=playing?'Ⅱ':'▶'}
 }
 function lock(b,label='처리 중'){busy=b;$('controls').disabled=b;$('job').hidden=!b;$('jobText').textContent=label;$('progress').value=0;$('cancel').hidden=label!=='영상 출력';status()}
@@ -85,6 +88,152 @@ $('editSave').onclick=()=>{
  if(editing<0)return;
  let c=data.cues[editing];Object.assign(c,{en:$('editEn').value.trim(),ko:$('editKo').value.trim(),translated:true});
  $('editBox').close();at=C.clamp(c.start+data.offset,0,duration);save();list();status();preview(true);
+};
+// Manual cue entry and tap timing use the same video-time axis as the preview.
+const M=LyricsManual;
+let manualEditing=-1,manualMode='single',manualLines=[],manualMarks=[],manualPending=null,manualRecording=false,manualBefore=null,manualInitial='',manualDrag=false;
+function manualError(msg=''){$('manualError').textContent=msg;$('manualError').hidden=!msg}
+function manualTime(){
+ if(playing){
+  if(playPending!==null)throw Error('재생이 시작된 뒤 다시 눌러 주세요.');
+  let p=Song.clock().split(',');
+  if(p[1]==='1')return M.round(C.clamp((+p[0]||0)/1000,0,duration));
+ }
+ return M.round(at);
+}
+function manualStatus(){
+ $('manualSeek').max=Math.max(1,duration);
+ if(!manualDrag)$('manualSeek').value=at;
+ $('manualClock').textContent=clockTime(at);
+ $('manualPlay').textContent=playing?'Ⅱ':'▶';
+}
+function manualFields(){return [$('manualEn').value,$('manualKo').value,$('manualStart').value,$('manualEnd').value].join('|')}
+function manualModeSet(mode){
+ manualMode=mode;
+ $('manualSingle').hidden=mode!=='single';$('manualBatch').hidden=mode!=='batch';
+ $('manualSingleTab').disabled=mode==='single';$('manualBatchTab').disabled=mode==='batch'||manualEditing>=0;
+ manualError();
+}
+function openManual(mode='single',i=-1){
+ if(!duration||busy)return notify('음원을 먼저 선택하세요.');
+ let t=at;try{t=manualTime()}catch(e){return notify(e.message)}
+ pauseSong();at=t;manualEditing=i;manualLines=[];manualMarks=[];manualPending=null;manualRecording=false;manualDrag=false;
+ $('manualTitle').textContent=i>=0?'가사와 시간 수정':'가사 직접 추가';
+ $('manualRaw').value='';$('manualFormat').value='lines';
+ $('manualConfig').hidden=false;$('manualRecording').hidden=true;
+ $('manualEn').value=i>=0?data.cues[i].en:'';
+ $('manualKo').value=i>=0?data.cues[i].ko:'';
+ let start=i>=0?C.clamp(data.cues[i].start+data.offset,0,duration):Math.min(t,Math.max(0,duration-.01));
+ let end=i>=0?C.clamp(data.cues[i].end+data.offset,0,duration):Math.min(duration,start+3);
+ $('manualStart').value=start.toFixed(3);$('manualEnd').value=end.toFixed(3);
+ $('manualSaveNext').hidden=i>=0;manualInitial=manualFields();
+ manualModeSet(i>=0?'single':mode);
+ $('manualBox').showModal();
+ if($('preview').getAttribute('src'))$('manualPreview').src=$('preview').src;
+ seekSong(start,false);manualStatus();
+}
+$('quickManual').onclick=$('manual').onclick=()=>openManual('single');
+$('manualBatchOpen').onclick=()=>openManual('batch');
+$('manualSingleTab').onclick=()=>manualModeSet('single');
+$('manualBatchTab').onclick=()=>manualModeSet('batch');
+$('manualPlay').onclick=toggleSong;
+$('manualSeek').addEventListener('pointerdown',()=>{manualDrag=true;if(playing)pauseSong()});
+$('manualSeek').oninput=()=>seekSong(+$('manualSeek').value,false);
+$('manualSeek').onchange=()=>{manualDrag=false;status()};
+$('manualSeek').addEventListener('pointercancel',()=>{manualDrag=false;status()});
+$('manualStartHere').onclick=()=>{
+ try{
+  let t=manualTime();$('manualStart').value=t.toFixed(3);
+  if(+$('manualEnd').value<=t)$('manualEnd').value=Math.min(duration,t+3).toFixed(3);
+  manualError();
+ }catch(e){manualError(e.message)}
+};
+$('manualEndHere').onclick=()=>{try{$('manualEnd').value=manualTime().toFixed(3);manualError()}catch(e){manualError(e.message)}};
+function manualChanged(next){
+ manualBefore={before:data.cues.map(c=>({...c})),after:JSON.stringify(next)};
+ $('manualUndo').hidden=false;clearPairUndo();data.cues=next;save();list();status();preview(true);
+}
+async function manualCommit(rows,editing=-1){
+ let proposal;
+ try{proposal=M.plan(data.cues,rows,duration,data.offset,editing)}catch(e){manualError(e.message);return false}
+ if(proposal.conflicts.length&&!(await ask('기존 자막 '+proposal.conflicts.length+'개와 시간이 겹쳐요. 겹치는 기존 자막을 통째로 교체할까요?')))return false;
+ manualChanged(proposal.cues);return true;
+}
+async function manualSave(next){
+ if(!$('manualStart').value.trim()||!$('manualEnd').value.trim())return manualError('시작과 끝 시간을 입력하세요.');
+ let row={start:+$('manualStart').value,end:+$('manualEnd').value,en:$('manualEn').value,ko:$('manualKo').value};
+ if(!(await manualCommit([row],manualEditing)))return;
+ if(playing)pauseSong();
+ if(next&&row.end<duration-.01){
+  manualEditing=-1;$('manualTitle').textContent='가사 직접 추가';
+  $('manualEn').value='';$('manualKo').value='';
+  $('manualStart').value=row.end.toFixed(3);$('manualEnd').value=Math.min(duration,row.end+3).toFixed(3);
+  manualInitial=manualFields();manualError();seekSong(row.end,false);notify('자막 저장 완료');
+ }else{$('manualBox').close();seekSong(row.start,false);notify('자막 저장 완료')}
+}
+$('manualSave').onclick=()=>manualSave(false);
+$('manualSaveNext').onclick=()=>manualSave(true);
+function manualRecordStatus(){
+ let i=manualMarks.length,done=i>=manualLines.length;
+ $('manualProgress').textContent='완료 '+i+' / '+manualLines.length+'줄';
+ $('manualLine').textContent=done?'모든 줄의 시간을 찍었어요.':[manualLines[i].en,manualLines[i].ko].filter(Boolean).join('\n');
+ $('manualMark').textContent=manualPending===null?'시작 찍기':'끝 찍고 다음 줄';
+ $('manualMark').disabled=done;
+ $('manualMarkUndo').disabled=manualPending===null&&!i;
+ $('manualMarkEnd').disabled=manualPending===null||i!==manualLines.length-1;
+ $('manualApplyMarks').disabled=!i||manualPending!==null;
+}
+$('manualPrepare').onclick=()=>{
+ try{
+  manualLines=M.parse($('manualRaw').value,$('manualFormat').value==='pairs');
+  manualMarks=[];manualPending=null;manualRecording=true;
+  $('manualConfig').hidden=true;$('manualRecording').hidden=false;manualError();manualRecordStatus();
+ }catch(e){manualError(e.message)}
+};
+function recordMark(t){
+ try{
+  let r=M.mark(manualMarks,manualPending,t,manualLines.length,duration);
+  manualMarks=r.marks;manualPending=r.pending;manualError();manualRecordStatus();
+  if(manualMarks.length===manualLines.length&&playing)pauseSong();
+ }catch(e){manualError(e.message)}
+}
+$('manualMark').onclick=()=>{try{recordMark(manualTime())}catch(e){manualError(e.message)}};
+$('manualMarkEnd').onclick=()=>recordMark(duration);
+$('manualMarkUndo').onclick=()=>{
+ if(manualPending!==null)manualPending=null;else manualMarks.pop();
+ manualError();manualRecordStatus();
+};
+$('manualRestart').onclick=async()=>{
+ if((manualMarks.length||manualPending!==null)&&!(await ask('찍은 시간을 지우고 가사 입력으로 돌아갈까요?')))return;
+ manualRecording=false;manualMarks=[];manualPending=null;
+ $('manualConfig').hidden=false;$('manualRecording').hidden=true;manualError();
+};
+$('manualApplyMarks').onclick=async()=>{
+ if(!manualMarks.length||manualPending!==null)return;
+ if(manualMarks.length<manualLines.length&&!(await ask('찍은 '+manualMarks.length+'줄만 적용하고 나머지는 건너뛸까요?')))return;
+ let rows=manualMarks.map((m,i)=>({...manualLines[i],...m}));
+ if(await manualCommit(rows)){
+  pauseSong();$('manualBox').close();seekSong(rows[0].start,false);notify('자막 '+rows.length+'개 저장 완료');
+ }
+};
+async function closeManual(){
+ let changed=manualFields()!==manualInitial||manualMarks.length||manualPending!==null||(!manualRecording&&$('manualRaw').value.trim());
+ if(changed&&!(await ask('저장하지 않은 직접 편집 내용을 버릴까요?')))return;
+ pauseSong();$('manualBox').close();status();preview(true);
+}
+$('manualClose').onclick=closeManual;
+$('manualBox').addEventListener('cancel',e=>{e.preventDefault();closeManual()});
+$('manualUndo').onclick=async()=>{
+ if(!manualBefore)return;
+ if(JSON.stringify(data.cues)!==manualBefore.after)return notify('이후 자막이 바뀌어 되돌릴 수 없어요.');
+ if(!(await ask('직접 편집하기 전으로 되돌릴까요?')))return;
+ data.cues=manualBefore.before;manualBefore=null;$('manualUndo').hidden=true;save();list();status();preview(true);
+};
+$('editTiming').onclick=()=>{let i=editing;$('editBox').close();openManual('single',i)};
+$('editDelete').onclick=async()=>{
+ let i=editing;if(i<0||!data.cues[i])return;
+ if(!(await ask('이 자막을 삭제할까요?')))return;
+ manualChanged(data.cues.filter((_,j)=>j!==i));$('editBox').close();notify('자막 삭제 완료');
 };
 function clockTime(t){
  let ms=Math.max(0,Math.round(t*1000)),m=Math.floor(ms/60000),s=Math.floor(ms/1000)%60;

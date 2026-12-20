@@ -269,7 +269,7 @@ public class Smoke extends Instrumentation {
    throw new Exception("GIF color mismatch "+c+" channel "+channel);
  }
  void checkPlainPaste()throws Exception{
-  Activity lyric=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean499","kr.jspyt.studio.LyricStudio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+  Activity lyric=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean4910","kr.jspyt.studio.LyricStudio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
   java.lang.reflect.Field web=lyric.getClass().getDeclaredField("web");web.setAccessible(true);
   runOnMainSync(()->{try{page=(WebView)web.get(lyric);}catch(Exception e){throw new RuntimeException(e);}});
   waitFor("typeof LyricsCore==='object' && typeof pasteError==='function'");
@@ -308,6 +308,22 @@ public class Smoke extends Instrumentation {
   waitFor("data.cues.length===3 && data.cues[0].start===1 && data.cues[2].end===9");
   eval("document.getElementById('undoPairs').click()");
   waitFor("data.cues.length===0 && document.getElementById('undoPairs').hidden");
+  eval("duration=10;data.offset=0;data.cues=[];seekSong(1,false);document.getElementById('manual').click()");
+  waitFor("document.getElementById('manualBox').open && +document.getElementById('manualStart').value===1");
+  eval("document.getElementById('manualEn').value='Hello';document.getElementById('manualKo').value='안녕';document.getElementById('manualEnd').value='2.5';document.getElementById('manualSave').click()");
+  waitFor("!document.getElementById('manualBox').open && data.cues.length===1 && data.cues[0].start===1 && data.cues[0].end===2.5 && data.cues[0].ko==='안녕'");
+  eval("edit(0);document.getElementById('editTiming').click()");
+  waitFor("document.getElementById('manualBox').open && manualEditing===0");
+  eval("document.getElementById('manualStart').value='1.2';document.getElementById('manualEnd').value='2.7';document.getElementById('manualSave').click()");
+  waitFor("data.cues[0].start===1.2 && data.cues[0].end===2.7 && !document.getElementById('manualBox').open");
+  eval("document.getElementById('manualUndo').click();document.getElementById('askYes').click()");
+  waitFor("data.cues[0].start===1 && data.cues[0].end===2.5");
+  eval("data.cues=[];document.getElementById('manualBatchOpen').click();document.getElementById('manualRaw').value='Hello | 안녕\\nNext | 다음';document.getElementById('manualPrepare').click()");
+  waitFor("manualRecording && manualLines.length===2");
+  eval("seekSong(1,false);document.getElementById('manualMark').click();seekSong(2,false);document.getElementById('manualMark').click();seekSong(3,false);document.getElementById('manualMark').click();seekSong(4,false);document.getElementById('manualMark').click();document.getElementById('manualApplyMarks').click()");
+  waitFor("!document.getElementById('manualBox').open && data.cues.length===2 && data.cues[0].start===1 && data.cues[1].end===4 && data.cues[1].ko==='다음'");
+  eval("edit(1);document.getElementById('editDelete').click();document.getElementById('askYes').click()");
+  waitFor("data.cues.length===1 && !document.getElementById('editBox').open");
   checkLyricFont(lyric);
   eval("duration=10;data.offset=0;data.cues=[{start:1,end:3,en:'A',ko:'가'},{start:3,end:5,en:'B',ko:'나'},{start:5,end:8,en:'C',ko:'다'}];openTiming(1)");
   waitFor("document.getElementById('timingBox').open && timingIndex===1");
@@ -334,7 +350,7 @@ public class Smoke extends Instrumentation {
  public void onStart(){
   Bundle b=new Bundle();
   try{
-   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean499","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean4910","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
    runOnMainSync(()->page=(WebView)((ViewGroup)((ViewGroup)act.findViewById(android.R.id.content)).getChildAt(0)).getChildAt(0));
    waitFor("typeof startNeural==='function' && typeof startAuto==='function' && !!window.Phone");
    checkMusic(act);b.putString("music_import_preview_long","PASS");
@@ -380,7 +396,7 @@ public class Smoke extends Instrumentation {
    b.putString("recorded",eval("desc.textContent"));
    eval("renderBox.close();window.removalClip=scene().clip;window.removalAudio=scene().audioId;removeBackground('video')");waitFor("!p.scenes[0].clip && !p.scenes[0].follow && p.scenes[1].clip===window.removalClip && !p.scenes[1].follow && p.scenes[0].audioId===window.removalAudio && !dirty");eval("scene().clip=window.removalClip;scene().duration=2;scene().clipLength=1;scene().start=0;p.scenes[1].follow=true;change();refresh();removeBackground('chain')");waitFor("p.scenes.every(a=>!a.clip) && scene().audioId===window.removalAudio && !dirty");eval("scene().clip=window.removalClip;scene().duration=2;scene().clipLength=1;change();persist();refresh()");b.putString("video_removal","PASS");
    String audio=(String)new org.json.JSONTokener(eval("scene().audioId")).nextValue();Class<?> vb=act.getClassLoader().loadClass("kr.jspyt.studio.VoiceBatch");java.lang.reflect.Method split=vb.getDeclaredMethod("splitFile",act.getClass(),java.io.File.class,String.class);split.setAccessible(true);org.json.JSONArray parts=(org.json.JSONArray)split.invoke(null,act,new java.io.File(app.getFilesDir(),"audio/"+audio+".wav"),"{\"weights\":[1,1]}");if(parts.length()!=2)throw new Exception("Voice split failed");b.putString("voice_split","PASS");
-   Class<?> bc=act.getClassLoader().loadClass("kr.jspyt.studio.BundleIO");java.lang.reflect.Method write=bc.getDeclaredMethod("write",act.getClass(),String.class,java.io.OutputStream.class),restore=bc.getDeclaredMethod("restore",act.getClass(),java.io.InputStream.class);write.setAccessible(true);restore.setAccessible(true);String payload=(String)new org.json.JSONTokener(eval("packed()")).nextValue();java.io.ByteArrayOutputStream archive=new java.io.ByteArrayOutputStream();write.invoke(null,act,payload,archive);String imported=(String)restore.invoke(null,act,new java.io.ByteArrayInputStream(archive.toByteArray()));waitFor("JSON.parse(phone.read('"+imported+"')).scenes.length===2");b.putString("backup","PASS");eval("renderBox.close();goHome();start({title:'60fps test',fps:60,audio:false,scenes:[{type:6,blank:true,seconds:1,caption:'60 fps'}]})");waitFor("p.fps===60");if("true".equals(eval("phone.supportsRate(1280,720,60)"))){eval("output();begin(false)");waitFor("!running && desc.textContent.startsWith('Movies/')");b.putString("fps60",eval("desc.textContent"));}else b.putString("fps60","encoder unsupported");checkSentenceTiming(act);b.putString("sentence_timing","PASS");checkSong(act);checkPlainPaste();b.putString("plain_lyric_paste","PASS");b.putString("jogic_video","PASS");b.putString("jogic_gif","PASS");b.putString("jogic_sync","PASS");b.putString("verification","PASS");finish(-1,b);
+   Class<?> bc=act.getClassLoader().loadClass("kr.jspyt.studio.BundleIO");java.lang.reflect.Method write=bc.getDeclaredMethod("write",act.getClass(),String.class,java.io.OutputStream.class),restore=bc.getDeclaredMethod("restore",act.getClass(),java.io.InputStream.class);write.setAccessible(true);restore.setAccessible(true);String payload=(String)new org.json.JSONTokener(eval("packed()")).nextValue();java.io.ByteArrayOutputStream archive=new java.io.ByteArrayOutputStream();write.invoke(null,act,payload,archive);String imported=(String)restore.invoke(null,act,new java.io.ByteArrayInputStream(archive.toByteArray()));waitFor("JSON.parse(phone.read('"+imported+"')).scenes.length===2");b.putString("backup","PASS");eval("renderBox.close();goHome();start({title:'60fps test',fps:60,audio:false,scenes:[{type:6,blank:true,seconds:1,caption:'60 fps'}]})");waitFor("p.fps===60");if("true".equals(eval("phone.supportsRate(1280,720,60)"))){eval("output();begin(false)");waitFor("!running && desc.textContent.startsWith('Movies/')");b.putString("fps60",eval("desc.textContent"));}else b.putString("fps60","encoder unsupported");checkSentenceTiming(act);b.putString("sentence_timing","PASS");checkSong(act);checkPlainPaste();b.putString("plain_lyric_paste","PASS");b.putString("jogic_video","PASS");b.putString("jogic_gif","PASS");b.putString("jogic_sync","PASS");b.putString("jogic_manual","PASS");b.putString("verification","PASS");finish(-1,b);
   }catch(Throwable e){b.putString("error",android.util.Log.getStackTraceString(e));finish(0,b);}
  }
 }

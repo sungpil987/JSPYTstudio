@@ -116,5 +116,5 @@
   for(let c of out)if(!Number.isFinite(c.start)||!Number.isFinite(c.end)||c.start<0||c.end-c.start<.001||c.end>duration+.001)throw Error('시간을 나눌 공간이 부족해요. 범위를 넓혀 주세요.');
   return [...cues.slice(0,from),...out,...cues.slice(to+1)];
  }
- return {propose,build,buildMapped,buildAudio};
+ return {propose,build,buildMapped,buildAudio,splitInline};
 });
