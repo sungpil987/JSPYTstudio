@@ -110,22 +110,24 @@
   let best=null,input=rows.flatMap(r=>words(r.en));
   // Check word overlap cheaply before running sequence alignment on a phone.
   let shortlist=candidates.map(c=>{
-   let diff=Number.isFinite(+c.duration)&&+c.duration>0?Math.abs(+c.duration-duration):Infinity;
-   if(diff>Math.max(5,duration*.03))return null;
+   let hasDuration=Number.isFinite(+c.duration)&&+c.duration>0;
+   let diff=hasDuration?Math.abs(+c.duration-duration):0;
+   if(hasDuration&&diff>Math.max(5,duration*.03))return null;
    let known=new Set((c.cues||[]).flatMap(x=>words(x.en)));
    let overlap=input.length?input.filter(w=>known.has(w)).length/input.length:0;
    if(input.length&&overlap<.55)return null;
-   let priority=overlap*100+(name(c.title)===name(title)?3:0)+(name(c.artist)===name(artist)?2:0)-diff*.25;
-   return {c,diff,priority};
+   if(!hasDuration&&overlap<.8)return null;
+   let priority=overlap*100+(name(c.title)===name(title)?3:0)+(name(c.artist)===name(artist)?2:0)-diff*.25-(hasDuration?0:2);
+   return {c,diff,hasDuration,priority};
   }).filter(Boolean).sort((a,b)=>b.priority-a.priority).slice(0,5);
-  for(let {c,diff} of shortlist){
+  for(let {c,diff,hasDuration} of shortlist){
    let sameTitle=!!name(title)&&name(c.title)===name(title);
    let sameArtist=!artist||name(c.artist)===name(artist);
-   let orderedOK=sameTitle&&sameArtist&&diff<=3;
+   let orderedOK=sameTitle&&sameArtist&&hasDuration&&diff<=3;
    let result=match(rows,c.cues||[],duration,orderedOK);
    if(!result)continue;
    // A short or generic phrase cannot identify a recording on its own.
-   if(result.mode==='words'&&(result.matched<4||result.distinct<2)&&!(sameTitle&&sameArtist&&diff<=3))continue;
+   if(result.mode==='words'&&(result.matched<4||result.distinct<2)&&!(sameTitle&&sameArtist&&hasDuration&&diff<=3))continue;
    let score=result.coverage*100+Math.min(result.matched,80)*.08+(sameTitle?3:0)+(sameArtist?2:0)-diff*.25;
    if(!best||score>best.score)best={...result,score,title:c.title,artist:c.artist};
   }

@@ -272,8 +272,39 @@ public class Smoke extends Instrumentation {
   if(rgb[channel]<150||rgb[channel]<rgb[(channel+1)%3]+70||rgb[channel]<rgb[(channel+2)%3]+70)
    throw new Exception("GIF color mismatch "+c+" channel "+channel);
  }
+ void checkFinder(Activity lyric)throws Exception{
+  Class<?> finder=Class.forName("kr.jspyt.studio.LyricFinder",true,lyric.getClass().getClassLoader());
+  java.lang.reflect.Method clean=finder.getDeclaredMethod("clean",String.class);clean.setAccessible(true);
+  if(!"Song".equals(clean.invoke(null,"01 - Song (Official Audio)")))throw new Exception("Finder title cleanup");
+  java.lang.reflect.Method row=finder.getDeclaredMethod("row",String.class,String.class,String.class,double.class,String.class);row.setAccessible(true);
+  String srt="1\n00:00:01,000 --> 00:00:03,000\nGoing fishing\n";
+  org.json.JSONObject nativeRow=(org.json.JSONObject)row.invoke(null,"Internet Archive","Song","Artist",10.0,srt);
+  if(!"SRT".equals(nativeRow.getString("format"))||row.invoke(null,"test","Song","",0.0,"plain")!=null)
+   throw new Exception("Finder format detection");
+  waitFor("!busy");
+  org.json.JSONArray entries=new org.json.JSONArray();
+  entries.put(new org.json.JSONObject().put("source","LRCLIB").put("format","LRC").put("title","Song").put("artist","Artist").put("duration",10)
+   .put("lrc","[00:01.00]Going fishing\n[00:05.00]We walk back home"));
+  entries.put(nativeRow);
+  eval("duration=10;data.offset=0;data.cues=[];document.getElementById('findArtist').value='Artist';document.getElementById('findTitle').value='Song';document.getElementById('findBox').showModal();findPending=true;receiveFound("+new org.json.JSONObject().put("lyrics",entries).toString()+")");
+  waitFor("!document.getElementById('findBox').open && data.cues.length===2 && data.cues[0].start===1");
+  eval("openFinder(true)");
+  waitFor("document.getElementById('findBox').open && document.getElementById('findList').querySelectorAll('button').length===2");
+  eval("document.getElementById('findList').querySelectorAll('button')[1].click()");
+  waitFor("!document.getElementById('findBox').open && data.cues.length===1 && data.cues[0].en==='Going fishing'");
+  eval("document.getElementById('manualUndo').click();document.getElementById('askYes').click()");
+  waitFor("data.cues.length===2 && data.cues[1].start===5");
+  // Network availability varies. Report provider status without failing the offline UI test.
+  try{
+   Class<?> check=Class.forName("kr.jspyt.studio.LyricFinder$Check",true,lyric.getClass().getClassLoader());
+   Object noop=java.lang.reflect.Proxy.newProxyInstance(check.getClassLoader(),new Class<?>[]{check},(p,m,a)->null);
+   java.lang.reflect.Method find=finder.getDeclaredMethod("find",String.class,String.class,double.class,check);find.setAccessible(true);
+   org.json.JSONObject result=(org.json.JSONObject)find.invoke(null,"Rick Astley","Never Gonna Give You Up",213.0,noop);
+   android.util.Log.i("JogicFinder","provider_status="+result.getJSONArray("providers").toString());
+  }catch(Exception e){android.util.Log.w("JogicFinder","Network probe unavailable",e);}
+ }
  void checkPlainPaste()throws Exception{
-  Activity lyric=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean4912","kr.jspyt.studio.LyricStudio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+  Activity lyric=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean4913","kr.jspyt.studio.LyricStudio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
   java.lang.reflect.Field web=lyric.getClass().getDeclaredField("web");web.setAccessible(true);
   runOnMainSync(()->{try{page=(WebView)web.get(lyric);}catch(Exception e){throw new RuntimeException(e);}});
   waitFor("typeof LyricsCore==='object' && typeof pasteError==='function'");
@@ -338,6 +369,7 @@ public class Smoke extends Instrumentation {
   waitFor("!document.getElementById('easyBox').open && data.cues.length===2 && data.autoNote.includes('추정') && data.cues[1].ko==='다음 날 아침'");
   eval("data.cues=[];data.autoNote='';document.getElementById('easyOpen').click();autoPending={rows:[{en:'Going fishing in the morning',ko:'아침에 낚시',translated:true},{en:'We walk back home',ko:'집으로 걸어가',translated:true}]};easyWorking(true);finishAutomatic({lyrics:[{title:'Song',artist:'Artist',duration:10,lrc:'[00:01.00]Going fishing in the morning\\n[00:05.00]We walk back home'}],levels:[]})");
   waitFor("!document.getElementById('easyBox').open && data.cues[0].start===1 && data.cues[1].start===5 && data.autoNote.includes('시간 표시')");
+  checkFinder(lyric);
   checkLyricFont(lyric);
   eval("duration=10;data.offset=0;data.cues=[{start:1,end:3,en:'A',ko:'가'},{start:3,end:5,en:'B',ko:'나'},{start:5,end:8,en:'C',ko:'다'}];openTiming(1)");
   waitFor("document.getElementById('timingBox').open && timingIndex===1");
@@ -364,7 +396,7 @@ public class Smoke extends Instrumentation {
  public void onStart(){
   Bundle b=new Bundle();
   try{
-   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean4912","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean4913","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
    runOnMainSync(()->page=(WebView)((ViewGroup)((ViewGroup)act.findViewById(android.R.id.content)).getChildAt(0)).getChildAt(0));
    waitFor("typeof startNeural==='function' && typeof startAuto==='function' && !!window.Phone");
    checkMusic(act);b.putString("music_import_preview_long","PASS");

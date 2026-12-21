@@ -346,12 +346,49 @@ public class LyricStudio extends Activity {
   @JavascriptInterface public void search(String artist,String title){
    if(artist==null||title==null||artist.length()>150||title.length()>150)return;
    work("검색",()->{
-    JSONObject result=SongLookup.search(artist,title,prefs.getLong("duration",0)/1000.0);
+    double duration=prefs.getLong("duration",0)/1000.0;
+    JSONObject result=SongLookup.search(artist,title,duration);
+    JSONObject found=LyricFinder.find(artist,title,duration,()->check());
+    result.put("lyrics",found.getJSONArray("lyrics"));result.put("providers",found.getJSONArray("providers"));
     check();if(!cover.isFile()){JSONArray covers=result.getJSONArray("covers");
      for(int i=0;i<Math.min(5,covers.length());i++){try{check();coverBytes(SongLookup.cover(covers.getJSONObject(i).getString("id")));result.put("coverLoaded",true);break;}catch(Exception ignored){}}
     }
-    event("search",result);
+    check();event("search",result);
    });
+  }
+  @JavascriptInterface public void findLyrics(String artist,String title){
+   if(artist==null||title==null||artist.length()>150||title.length()>150)return;
+   work("여러 곳에서 가사 검색",()->{
+    JSONObject found=LyricFinder.find(artist,title,prefs.getLong("duration",0)/1000.0,()->check());
+    check();event("lyricResults",found);
+   });
+  }
+  @JavascriptInterface public void subtitleSearch(String key,String query){
+   if(key==null||query==null||query.length()>300)return;
+   work("OpenSubtitles 검색",()->{
+    JSONArray rows=SubtitleFinder.search(key,query);check();
+    event("subtitleResults",new JSONObject().put("rows",rows));
+   });
+  }
+  @JavascriptInterface public void subtitleDownload(String key,int id){
+   work("SRT 가져오기",()->{
+    String s=SubtitleFinder.download(key,id);check();
+    event("subtitleReady",new JSONObject().put("text",s));
+   });
+  }
+  @JavascriptInterface public void webSearch(String query,int engine){
+   if(query==null||query.length()>300)return;
+   runOnUiThread(()->{
+    try{
+     String[] sites={"https://www.google.com/search","https://www.bing.com/search","https://duckduckgo.com/"};
+     Uri uri=Uri.parse(sites[engine>=0&&engine<sites.length?engine:0]).buildUpon().appendQueryParameter("q",query).build();
+     startActivity(new Intent(Intent.ACTION_VIEW,uri));
+    }catch(Exception e){message("error","브라우저를 열 수 없어요");}
+   });
+  }
+  @JavascriptInterface public void subtitleSite(){
+   runOnUiThread(()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.opensubtitles.com/consumers")));}
+    catch(Exception e){message("error","브라우저를 열 수 없어요");}});
   }
   @JavascriptInterface public void autoPrepare(String artist,String title){
    if(artist==null||title==null||artist.length()>150||title.length()>150)return;
@@ -364,7 +401,8 @@ public class LyricStudio extends Activity {
      }
     }catch(Exception e){check();}
     check();
-    try{lyrics=SongLookup.timed(artist,title,prefs.getLong("duration",0)/1000.0);}
+    try{JSONObject found=LyricFinder.find(artist,title,prefs.getLong("duration",0)/1000.0,()->check());
+     lyrics=found.getJSONArray("lyrics");out.put("providers",found.getJSONArray("providers"));}
     catch(Exception e){out.put("lookupFailed",true);}
     check();out.put("levels",levels);out.put("lyrics",lyrics);event("autoReady",out);
    });

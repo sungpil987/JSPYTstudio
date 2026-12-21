@@ -203,3 +203,25 @@ drift during instrumental sections. A persistent notice identifies the
 estimate. Preview the result and use **방금 변경 되돌리기** if needed.
 Detailed timing controls remain under **추가 기능 · 직접 편집**.
 This build installs separately as clean4912.
+
+## Jogic 4.9.13 가사 검색과 간편 적용
+
+- 음원을 선택한 뒤 **이 곡 가사 자동 찾기**를 누르면 LRCLIB, NetEase,
+  QQ Music, KuGou, Megalobiz, Internet Archive에서 시간 표시 가사를 찾습니다.
+  검색에는 곡 제목과 아티스트만 전송합니다. 음원 파일은 전송하지 않습니다.
+- 검색처를 동시에 조회하고 같은 시간과 가사는 묶어 표시합니다. 곡 정보와
+  길이가 맞고 기존 자막이 없으면 자동 적용합니다. 다른 버전은 미리 본 뒤
+  누르면 적용됩니다. **방금 변경 되돌리기**로 이전 자막을 복원할 수 있습니다.
+- 클립보드의 영어와 한국어 가사를 넣는 자동 싱크도 같은 검색을 사용합니다.
+  적절한 시간 표시 가사가 없으면 기존처럼 시간을 추정하며, 이 경우 미리보기
+  확인이 필요합니다.
+- Internet Archive는 공개된 항목의 SRT/LRC 파일을 검색합니다. Google,
+  Bing, DuckDuckGo 웹 검색과 기기의 자막 파일 가져오기도 지원합니다.
+- OpenSubtitles는 선택 기능입니다. 개인 API 키를 입력해 영어·한국어 영상
+  자막을 찾을 수 있습니다. 다운로드 요청은 서비스 이용 횟수에 포함될 수
+  있습니다. 키는 저장하지 않습니다. 영상 자막의 시간은 음원과 다를 수 있습니다.
+- LRCLIB 외 일부 가사 검색처는 공개 웹 응답 형식에 의존합니다. 지역, 연결
+  상태, 서비스 변경에 따라 결과가 없거나 연결에 실패할 수 있습니다.
+  검색된 가사의 사용 권한은 별도로 확인하세요.
+
+이 빌드는 clean4913으로 별도 설치됩니다.

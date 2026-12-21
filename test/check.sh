@@ -7,6 +7,7 @@ node test/lyrics-timing.test.js
 node test/lyrics-pairs.test.js
 node test/lyrics-manual.test.js
 node test/lyrics-auto.test.js
+node test/lyrics-find.test.js
 node --check assets/sentences.js
 B="$ANDROID_HOME/build-tools/35.0.0"
 J="$ANDROID_HOME/platforms/android-35/android.jar"
@@ -35,10 +36,11 @@ if [ "${GITHUB_ACTIONS:-}" = "true" ] && [ "$(adb shell getprop ro.kernel.qemu |
 fi
 adb install --no-incremental JSPYT-Studio.apk
 adb install --no-incremental build/test.apk
-adb shell pm grant kr.jspyt.studio.clean4912 android.permission.RECORD_AUDIO
+adb shell pm grant kr.jspyt.studio.clean4913 android.permission.RECORD_AUDIO
 adb logcat -c
 adb shell am instrument -w kr.jspyt.test/.Smoke | tee build/result.txt
 adb logcat -d -t 2000 | grep -E 'chromium|FATAL EXCEPTION|kr.jspyt|MediaCodec|CodecException|JogicSync' | tail -45 || true
+adb logcat -d -s JogicFinder:I '*:S' || true
 grep verification=PASS build/result.txt
 adb shell ls -l /sdcard/Movies/JSPYT/
 adb pull /sdcard/Movies/JSPYT/ build/videos
@@ -47,5 +49,5 @@ for f in $(find build/videos -name '*.mp4'); do
  ffmpeg -v error -xerror -i "$f" -f null -
 done
 find build/videos -name '*.mp4' -exec ffprobe -v error -show_entries stream=codec_name {} \; | grep codec_name=aac
-adb pull /sdcard/Android/data/kr.jspyt.studio.clean4912/files/jogic-sync-test.mp4 build/jogic-sync-test.mp4
+adb pull /sdcard/Android/data/kr.jspyt.studio.clean4913/files/jogic-sync-test.mp4 build/jogic-sync-test.mp4
 python3 test/check_sync.py build/jogic-sync-test.mp4

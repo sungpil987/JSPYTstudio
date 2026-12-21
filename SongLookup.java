@@ -12,7 +12,7 @@ final class SongLookup {
  static String enc(String s)throws Exception{return URLEncoder.encode(s,"UTF-8");}
  static boolean allowed(String h){
   if(h==null)return false;h=h.toLowerCase(Locale.ROOT);
-  return h.equals("lrclib.net")||h.equals("musicbrainz.org")||h.equals("coverartarchive.org")||h.equals("archive.org")||h.endsWith(".archive.org")||h.equals("api.openai.com");
+  return h.equals("lrclib.net")||h.equals("musicbrainz.org")||h.equals("coverartarchive.org")||h.equals("archive.org")||h.endsWith(".archive.org")||h.equals("api.openai.com")||h.equals("music.163.com")||h.equals("c.y.qq.com")||h.equals("lyrics.kugou.com")||h.equals("www.megalobiz.com")||h.equals("dl.opensubtitles.com")||h.equals("dl.opensubtitles.org")||h.equals("www.opensubtitles.com");
  }
  static byte[] read(InputStream in,int limit)throws Exception{
   try(InputStream src=in;ByteArrayOutputStream out=new ByteArrayOutputStream()){
@@ -23,6 +23,7 @@ final class SongLookup {
   return get(address,limit,15000,25000);
  }
  static byte[] get(String address,int limit,int connectMs,int readMs)throws Exception{
+  if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
   URL u=new URL(address);
   for(int i=0;i<6;i++){
    if(!"https".equals(u.getProtocol())||!allowed(u.getHost())||u.getUserInfo()!=null||(u.getPort()!=-1&&u.getPort()!=443))throw new IOException("허용되지 않은 주소");
@@ -30,6 +31,8 @@ final class SongLookup {
     long wait=1100-(System.currentTimeMillis()-lastMb);if(wait>0)Thread.sleep(wait);lastMb=System.currentTimeMillis();
    }
    HttpURLConnection c=(HttpURLConnection)u.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(connectMs);c.setReadTimeout(readMs);c.setRequestProperty("User-Agent",AGENT);
+   if(u.getHost().equalsIgnoreCase("c.y.qq.com"))c.setRequestProperty("Referer","https://y.qq.com/");
+   if(u.getHost().equalsIgnoreCase("music.163.com"))c.setRequestProperty("Referer","https://music.163.com/");
    try{int status=c.getResponseCode();
     if(status>=300&&status<400){String loc=c.getHeaderField("Location");if(loc==null)throw new IOException("리디렉션 오류");u=new URL(u,loc);continue;}
     if(status!=200)throw new IOException("HTTP "+status);
@@ -68,14 +71,6 @@ final class SongLookup {
  }
  static JSONObject search(String artist,String title,double seconds)throws Exception{
   JSONObject result=new JSONObject();JSONArray lyrics=new JSONArray(),covers=new JSONArray(),errors=new JSONArray();
-  try{
-   JSONArray rows=new JSONArray(json("https://lrclib.net/api/search?artist_name="+enc(artist)+"&track_name="+enc(title)));
-   ArrayList<JSONObject> matches=new ArrayList<>();
-   for(int i=0;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);if(!row.isNull("syncedLyrics")&&!row.optString("syncedLyrics","").isEmpty())matches.add(row);}
-   Collections.sort(matches,(a,b)->Double.compare(Math.abs(a.optDouble("duration",0)-seconds),Math.abs(b.optDouble("duration",0)-seconds)));
-   for(int i=0;i<Math.min(8,matches.size());i++){JSONObject x=matches.get(i),v=new JSONObject();
-    v.put("title",x.optString("trackName"));v.put("artist",x.optString("artistName"));v.put("album",x.optString("albumName"));v.put("duration",x.optDouble("duration",0));v.put("lrc",x.optString("syncedLyrics"));lyrics.put(v);}
-  }catch(Exception e){errors.put("가사 검색 실패 · "+e.getMessage());}
   try{
    String q="recording:"+literal(title)+" AND artist:"+literal(artist);
    JSONObject root=new JSONObject(json("https://musicbrainz.org/ws/2/recording/?fmt=json&limit=8&query="+enc(q)));

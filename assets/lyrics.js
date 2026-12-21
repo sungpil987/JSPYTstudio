@@ -58,12 +58,15 @@ function status(){ $('audioName').textContent=duration?audioName+' · '+time(dur
  $('useCover').disabled=!hasCover||backdrop==='cover';$('useVideo').disabled=!hasVideo||backdrop==='video';
  $('seek').max=Math.max(1,duration);$('seek').value=at;$('clock').textContent=time(at)+' / '+time(duration);
  $('play').textContent=playing?'Ⅱ':'▶';$('play').disabled=busy||!duration;
+ $('findOpen').disabled=$('findAgain').disabled=$('findAlt').disabled=busy||!duration;
  $('quickManual').disabled=$('easyOpen').disabled=$('manual').disabled=$('manualBatchOpen').disabled=busy||!duration;
  $('autoResult').textContent=data.autoNote||'';$('autoResult').hidden=!data.autoNote;
  if($('manualBox').open)manualStatus();
  if($('timingBox').open){$('timingSeek').max=Math.max(1,duration);$('timingSeek').value=at;$('timingClock').textContent=clockTime(at);$('timingPlay').textContent=playing?'Ⅱ':'▶'}
 }
-function lock(b,label='처리 중'){busy=b;$('controls').disabled=b;$('job').hidden=!b;$('jobText').textContent=label;$('progress').value=0;$('cancel').hidden=label!=='영상 출력';status()}
+function lock(b,label='처리 중'){busy=b;$('controls').disabled=b;$('job').hidden=!b;$('jobText').textContent=label;$('progress').value=0;
+ $('cancel').hidden=!['영상 출력','검색','여러 곳에서 가사 검색','가사 자동 싱크','OpenSubtitles 검색','SRT 가져오기'].includes(label);
+ $('cancel').textContent=label==='영상 출력'?'영상 출력 중단':'작업 취소';status()}
 function normalize(rows){
  if(rows.length>1000)throw Error('자막은 1000개까지 지원해요');
  rows=rows.filter(c=>Number.isFinite(c.start)&&Number.isFinite(c.end)&&c.end>c.start&&(c.en||c.ko)).map(c=>({start:Math.max(0,c.start),end:Math.min(duration||Infinity,c.end),en:String(c.en||'').slice(0,1000),ko:String(c.ko||'').slice(0,1000),translated:!!c.translated||!!c.ko})).filter(c=>c.end>c.start).sort((a,b)=>a.start-b.start);
@@ -232,6 +235,121 @@ $('manualUndo').onclick=async()=>{
  if(!(await ask('직접 편집하기 전으로 되돌릴까요?')))return;
  data.cues=manualBefore.before;data.autoNote=manualBefore.beforeNote||'';manualBefore=null;$('manualUndo').hidden=true;save();list();status();preview(true);
 };
+// Search all available timed-lyric sources and keep the alternatives for this session.
+const F=LyricsFind;
+let lastFind=null,findPending=false,subPending='',subKey='';
+function findButtons(){
+ let working=findPending||!!subPending;
+ $('findRun').disabled=working||busy;
+ $('subtitleRun').disabled=working||busy;
+ $('findWeb').disabled=working||busy;
+ $('findFile').disabled=working||busy;
+ $('findArtist').disabled=$('findTitle').disabled=working||busy;
+}
+function findMessage(s){$('findStatus').textContent=s}
+function renderFound(){
+ let root=$('findList');root.replaceChildren();
+ if(!lastFind)return;
+ let p=lastFind.providers||[],summary=p.map(x=>x.name+' '+(x.count?x.count+'개':x.status)).join(' · ');
+ findMessage((lastFind.items.length?'시간 표시 가사 '+lastFind.items.length+'개':'시간 표시 가사를 찾지 못했어요.')+(summary?'\n'+summary:''));
+ lastFind.items.forEach((x,i)=>{
+  let box=document.createElement('div');box.className='candidate';
+  let b=document.createElement('button'),title=document.createElement('span'),meta=document.createElement('small'),sample=document.createElement('div');
+  title.textContent=(i+1)+'. '+[x.artist,x.title].filter(Boolean).join(' — ');
+  let delta=+x.duration>0?Math.abs(+x.duration-duration).toFixed(1)+'초 차이':'길이 미상';
+  meta.className='foundMeta';meta.textContent=x.sources.join(' · ')+' · '+(x.format||'LRC')+' · '+delta;
+  sample.className='foundSample';sample.textContent=x.cues.slice(0,3).map(c=>time(c.start)+'  '+c.en).join('\n');
+  b.append(title,meta,sample);b.onclick=()=>commitFound(x.cues,'가사를 적용했어요. 미리보기에서 싱크를 확인해 주세요.');
+  box.append(b);root.append(box);
+ });
+}
+function commitFound(cues,note){
+ try{
+  let next=M.plan([],normalize(cues),duration,0).cues;
+  pauseSong();manualChanged(next);data.autoNote=note;save();status();
+  if($('findBox').open)closeFinder(false);
+  seekSong(C.clamp(next[0].start+data.offset,0,duration),false);notify(note);
+ }catch(e){notify(e.message)}
+}
+function openFinder(cached=false){
+ if(!duration||busy)return notify('음원을 먼저 선택하세요.');
+ pauseSong();
+ let identity=cached&&lastFind?lastFind:songIdentity();
+ $('findArtist').value=identity.artist||'';$('findTitle').value=identity.title||'';
+ $('subtitleKey').value='';subKey='';$('subtitleList').replaceChildren();
+ $('findList').replaceChildren();findMessage('');$('findBox').showModal();
+ if(cached&&lastFind)renderFound();else if(identity.title)runFinder();
+}
+function runFinder(){
+ if(findPending||subPending||busy)return;
+ let artist=$('findArtist').value.trim(),title=$('findTitle').value.trim();
+ if(!title)return findMessage('곡 제목을 입력하세요.');
+ data.artist=artist;data.title=title;setFields();save();
+ findPending=true;$('findList').replaceChildren();$('subtitleList').replaceChildren();
+ findMessage('여러 곳에서 검색 중이에요.');findButtons();
+ Song.findLyrics(artist,title);
+}
+function receiveFound(o){
+ if(!findPending)return;
+ findPending=false;
+ let artist=$('findArtist').value.trim(),title=$('findTitle').value.trim();
+ lastFind={artist,title,providers:o.providers||[],items:F.prepare(o.lyrics,artist,title,duration,C.parse)};
+ $('findAlt').hidden=!lastFind.items.length;
+ renderFound();findButtons();
+ // Only auto-apply a matching version when no existing subtitles would be overwritten.
+ let best=lastFind.items[0];
+ if(!data.cues.length&&best&&F.confident(best,artist,title,duration)){
+  commitFound(best.cues,'곡 정보와 길이가 맞는 가사를 자동 적용했어요.');
+ }
+}
+function closeFinder(cancel=true){
+ if(cancel&&(findPending||subPending)){findPending=false;subPending='';Song.cancel()}
+ $('subtitleKey').value='';subKey='';$('findBox').close();
+}
+$('findOpen').onclick=()=>openFinder();
+$('findAgain').onclick=()=>openFinder();
+$('findAlt').onclick=()=>openFinder(true);
+$('findRun').onclick=runFinder;
+$('findClose').onclick=()=>closeFinder();
+$('findBox').addEventListener('cancel',e=>{e.preventDefault();closeFinder()});
+$('findWeb').onclick=()=>{
+ let query=[$('findArtist').value.trim(),$('findTitle').value.trim()].filter(Boolean).join(' ');
+ if(!query)return findMessage('곡 제목을 입력하세요.');
+ Song.webSearch('"'+query+'" (filetype:lrc OR filetype:srt)',+ $('webEngine').value);
+};
+$('findFile').onclick=()=>{closeFinder(false);Song.pickSubs()};
+$('subtitleSite').onclick=()=>Song.subtitleSite();
+$('subtitleRun').onclick=()=>{
+ if(busy||findPending||subPending)return;
+ let key=$('subtitleKey').value.trim(),query=[$('findArtist').value.trim(),$('findTitle').value.trim()].filter(Boolean).join(' ');
+ if(!key||!query)return findMessage('곡 제목과 OpenSubtitles API 키를 입력하세요.');
+ subKey=key;subPending='search';$('subtitleList').textContent='SRT 검색 중이에요.';findButtons();Song.subtitleSearch(key,query);
+};
+function receiveSubtitles(o){
+ if(subPending!=='search')return;
+ subPending='';findButtons();
+ let root=$('subtitleList');root.replaceChildren();
+ if(!o.rows?.length){root.textContent='검색 결과가 없어요.';return}
+ for(let x of o.rows){
+  let box=document.createElement('div');box.className='candidate';
+  let b=document.createElement('button'),s=document.createElement('span'),m=document.createElement('small');
+  s.textContent=x.name;m.textContent=x.language+' · 다운로드 '+x.downloads+'회';b.append(s,m);box.append(b);root.append(box);
+  b.onclick=async()=>{
+   if(busy||subPending)return;
+   if(!(await ask('이 SRT를 다운로드할까요? 서비스의 다운로드 횟수에 포함될 수 있고 영상과 음원 싱크가 다를 수 있어요.')))return;
+   subPending='download';findButtons();Song.subtitleDownload(subKey,x.id);
+  };
+ }
+}
+function receiveSubtitle(o){
+ if(subPending!=='download')return;
+ subPending='';findButtons();
+ try{
+  let rows=C.parseSrt(o.text,duration);if(!rows.length)throw Error('이 음원에 맞는 SRT 자막이 없어요.');
+  commitFound(rows,'SRT를 적용했어요. 영상과 음원의 싱크를 확인해 주세요.');
+ }catch(e){findMessage(e.message)}
+}
+
 // One action imports lyrics and uses a timed reference when available.
 const A=LyricsAuto;
 let autoPending=null;
@@ -295,11 +413,9 @@ function finishAutomatic(o){
  if(!autoPending)return;
  let {rows,artist=data.artist,title=data.title}=autoPending;autoPending=null;easyWorking(false);
  try{
-  let candidates=[];
-  for(let x of (o.lyrics||[])){
-   try{candidates.push({...x,cues:C.parseLrc(x.lrc,duration)})}catch(e){}
-  }
-  let best=A.select(rows,candidates,duration,artist,title);
+  lastFind={artist,title,providers:o.providers||[],items:F.prepare(o.lyrics,artist,title,duration,C.parse)};
+  $('findAlt').hidden=!lastFind.items.length;
+  let best=A.select(rows,lastFind.items,duration,artist,title);
   if(best){applyAutomatic(best.cues,'시간 표시 가사에 맞춰 적용했어요.');return}
   let estimated=A.estimate(rows,duration,Array.isArray(o.levels)?o.levels:[]);
   applyAutomatic(estimated,'시간 표시 가사를 찾지 못해 시간을 추정했어요. 미리보기에서 싱크를 확인해 주세요.');
@@ -440,20 +556,28 @@ function results(r){
  $('searchInfo').textContent=(r.errors||[]).join(' · ')||'검색 완료 · 아래에서 버전을 확인하세요.';
  if(r.coverLoaded)hasCover=true;
  let lr=$('lyricsResults'),cr=$('coverResults');
- (r.lyrics||[]).forEach((x,i)=>{
-  let diff=Math.abs((+x.duration||0)-duration);
-  candidate(lr,(i+1)+'. '+x.artist+' — '+x.title,(x.album||'앨범 미상')+' · '+time(x.duration)+' · 길이 차 '+diff.toFixed(1)+'초',()=>useLyrics(x,diff));
+ lastFind={artist:data.artist,title:data.title,providers:r.providers||[],items:F.prepare(r.lyrics,data.artist,data.title,duration,C.parse)};
+ $('findAlt').hidden=!lastFind.items.length;
+ lastFind.items.slice(0,5).forEach((x,i)=>{
+  let diff=+x.duration>0?Math.abs(+x.duration-duration):null;
+  candidate(lr,(i+1)+'. '+[x.artist,x.title].filter(Boolean).join(' — '),x.sources.join(' · ')+' · '+(diff!==null?'길이 차 '+diff.toFixed(1)+'초':'길이 미상'),()=>useLyrics(x,diff));
  });
+ if(lastFind.items.length>5)candidate(lr,'가사 결과 더 보기',lastFind.items.length+'개',()=>openFinder(true));
  (r.covers||[]).forEach(x=>candidate(cr,'커버 · '+(x.title||x.id),x.year||'발매 정보',async()=>{if(hasCover&&!(await ask('현재 커버를 선택한 커버로 바꿀까요?')))return;lock(true,'커버 검색');Song.cover(x.id)}));
  if(!r.lyrics?.length)lr.textContent='시간 표시 가사가 없어요. SRT/LRC를 직접 가져올 수 있어요.';
  if(!r.covers?.length)cr.textContent='커버를 찾지 못했어요. 기기에서 선택하세요.';
- if(!data.cues.length&&r.lyrics?.length){let x=r.lyrics[0],diff=Math.abs((+x.duration||0)-duration);if(diff<=3){try{applyCues(C.parseLrc(x.lrc,duration));notify('가사 자동 적용 · 싱크를 확인하세요')}catch(e){notify(e.message)}}}
+ if(!data.cues.length&&r.lyrics?.length){
+  let x=F.prepare(r.lyrics,data.artist,data.title,duration,C.parse)[0];
+  if(x&&F.confident(x,data.artist,data.title,duration)){
+   try{applyCues(x.cues);notify('가사 자동 적용 · 싱크를 확인하세요')}catch(e){notify(e.message)}
+  }
+ }
  status();preview(true);
 }
 async function useLyrics(x,diff){
  let msg=diff>3?'음원 길이 차이가 '+diff.toFixed(1)+'초예요. 싱크가 어긋날 수 있어요. 적용할까요?':data.cues.length?'현재 자막을 이 버전으로 교체할까요?':'';
  if(msg&&!(await ask(msg)))return;
- try{applyCues(C.parseLrc(x.lrc,duration));notify('가사 적용 완료')}catch(e){notify(e.message)}
+ try{commitFound(x.cues||C.parse(x.lrc,duration),'가사를 적용했어요. 미리보기에서 싱크를 확인해 주세요.')}catch(e){notify(e.message)}
 }
 $('copyPrompt').onclick=()=>{
  if(!data.cues.length)return notify('가사를 먼저 불러오세요');
@@ -634,17 +758,23 @@ function songEvent(type,raw){
  if(type==='working'){lock(true,o.message);return}
  if(type==='idle'){
   lock(false);
+  if(findPending||subPending){findPending=false;subPending='';findMessage('검색을 마치지 못했어요. 다시 시도해 주세요.')}
+  findButtons();
   if(autoPending){autoPending=null;easyWorking(false);easyError('자동 싱크를 마치지 못했어요. 다시 시도해 주세요.')}
   if(pendingSearch){pendingSearch=false;setTimeout(search,250)}return
  }
  if(type==='error'){
+  if(findPending||subPending){findPending=false;subPending='';findMessage(o.message);findButtons();return}
   if(autoPending){autoPending=null;easyWorking(false);easyError(o.message);return}
   if(playPending!==null)pauseSong();notify(o.message);status();return
  }
  if(type==='autoReady'){finishAutomatic(o);return}
+ if(type==='lyricResults'){receiveFound(o);return}
+ if(type==='subtitleResults'){receiveSubtitles(o);return}
+ if(type==='subtitleReady'){receiveSubtitle(o);return}
  if(type==='audioReady'){audioReady=true;duration=o.duration/1000;status();preview(true);return}
  if(type==='audio'){
-  audioReady=true;duration=o.duration/1000;audioName=o.name;setBackdropState(JSON.parse(Song.state()));clearPairUndo();data.cues=[];data.autoNote='';searchResult=null;shown=40;
+  audioReady=true;duration=o.duration/1000;audioName=o.name;setBackdropState(JSON.parse(Song.state()));clearPairUndo();data.cues=[];data.autoNote='';searchResult=null;lastFind=null;$('findAlt').hidden=true;shown=40;
   let stem=o.name.replace(/\.[^.]+$/,''),parts=stem.split(/\s+[-–—]\s+/);
   data.artist=o.artist|| (parts.length>1?parts[0]:'');data.title=o.title||(parts.length>1?parts.slice(1).join(' - '):stem);
   at=0;playing=false;setFields();list();save();status();preview(true);
