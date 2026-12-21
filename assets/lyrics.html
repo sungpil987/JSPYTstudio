@@ -15,13 +15,14 @@ dialog{border:1px solid #40566d;border-radius:16px;background:#192635;color:#f1f
 #pairBox{max-height:90vh;overflow:auto}#pairList{max-height:42vh;overflow:auto}.pairRow{padding:8px 0;border-bottom:1px solid #40566d;white-space:pre-wrap;overflow-wrap:anywhere}
 .cue{display:flex;gap:7px;align-items:center}.cue>button:first-child{flex:1;min-width:0}.cue .cueTime{width:auto;padding:8px}
 #manualBox{max-height:90vh;overflow:auto}#manualPreview{width:100%;aspect-ratio:16/9;object-fit:contain;background:#101722;border-radius:9px}#manualProgress{white-space:pre-wrap;overflow-wrap:anywhere}#manualError{color:#ffb3b3}#manualMark{min-height:54px}#manualLine{white-space:pre-wrap;overflow-wrap:anywhere;font-size:17px}
+#easyBox{max-height:90vh;overflow:auto}#easyRaw{min-height:150px}#easyLine,#easyNext{white-space:pre-wrap;overflow-wrap:anywhere}#easyLine{font-size:21px;font-weight:700;padding:14px;background:#243346;border-radius:12px}#easyTap{min-height:62px;font-size:18px}#easyError{color:#ffb3b3}
 #timingBox{max-height:90vh;overflow:auto}#timingPreview{width:100%;aspect-ratio:16/9;object-fit:contain;background:#101722;border-radius:9px}.stepRow{display:flex;gap:5px;align-items:center}.stepRow>*{flex:1;min-width:0}.stepRow button{padding:8px 4px}#timingText{white-space:pre-wrap;overflow-wrap:anywhere}#timingError{color:#ffb3b3}
 </style></head><body>
 <header><button id="back">‹ 홈</button><h1>Jogic 가사해석</h1></header>
 <div id="monitor">
 <img id="preview" alt="영상 미리보기">
 <div class="row" style="margin-top:6px"><button id="play">▶</button><input id="seek" type="range" min="0" max="1" step="0.1" value="0"><small id="clock">00:00</small></div>
-<button id="quickManual" class="wide">현재 위치에 가사 직접 추가</button>
+<button id="quickManual" class="primary wide">가사 한 번에 넣기</button>
 </div>
 <fieldset id="controls">
 <section class="card"><h2>1. 음원과 곡 정보</h2>
@@ -43,8 +44,12 @@ dialog{border:1px solid #40566d;border-radius:16px;background:#192635;color:#f1f
 <label for="videoMode">배경 영상 화면 비율</label><select id="videoMode"><option value="crop">화면 가득 · 중앙 자르기</option><option value="fit">원본 비율 · 검은 여백</option></select>
 </section>
 <section class="card"><h2>3. 자막과 번역</h2>
-<button id="manual" class="primary wide">가사 직접 추가 · 파일 없이</button>
-<button id="manualBatchOpen" class="wide">여러 줄 붙여넣고 싱크 찍기</button>
+<button id="easyOpen" class="primary wide">가사 붙여넣기 · 쉬운 입력</button>
+<small>가사를 붙여넣으면 시간을 자동으로 나누거나, 재생하며 줄마다 한 번만 찍을 수 있어요.</small>
+<details class="card"><summary>직접 편집</summary>
+<button id="manual" class="wide">한 줄 직접 추가</button>
+<button id="manualBatchOpen" class="wide">시작과 끝을 각각 찍기</button>
+</details>
 <button id="manualUndo" class="wide" hidden>직접 편집 되돌리기</button>
 <button id="import" class="wide">SRT / LRC 파일 가져오기</button>
 <small id="cueCount">자막 없음</small>
@@ -90,6 +95,30 @@ dialog{border:1px solid #40566d;border-radius:16px;background:#192635;color:#f1f
 <button id="editTiming" class="wide">시간과 가사 함께 수정</button>
 <button id="editDelete" class="wide">이 자막 삭제</button>
 <div class="row"><button id="editCancel">취소</button><button id="editSave" class="primary">적용</button></div></dialog>
+<dialog id="easyBox"><h2>가사 한 번에 넣기</h2>
+<div id="easyConfig">
+<p class="muted">가사를 그대로 붙여넣으세요. 영어와 한글을 같은 줄이나 위아래 줄에 써도 돼요.</p>
+<div class="row"><button id="easyPaste">클립보드 붙여넣기</button><button id="easyLoad" hidden>현재 가사 불러오기</button></div>
+<textarea id="easyRaw" rows="8" maxlength="200000" placeholder="I thought that headache had gone away&#10;두통이 다 사라진 줄 알았는데&#10;&#10;Going fishing 낚시나 하러 가야겠어"></textarea>
+<p id="easyHint" class="muted"></p>
+<button id="easyAuto" class="primary wide">가사 넣기 · 시간 자동 배치</button>
+<button id="easyRecord" class="wide">재생하면서 줄마다 한 번 찍기</button>
+<details><summary>자동 배치 범위 조절</summary>
+<div class="row"><label>시작 초<input id="easyFrom" type="number" min="0" step=".001"></label><label>끝 초<input id="easyTo" type="number" min="0" step=".001"></label></div>
+<small>기존 시간과 줄 수가 같으면 기본적으로 기존 시간을 순서대로 사용해요. 범위를 바꾸면 시간을 새로 나눠요.</small>
+</details>
+</div>
+<div id="easyRecording" hidden>
+<p class="muted">가사가 시작할 때마다 큰 버튼을 한 번 누르세요. 다음 줄을 찍으면 앞 줄의 끝이 정해져요.</p>
+<div class="row"><button id="easyPlay">▶</button><input id="easySeek" type="range" min="0" max="1" step=".01" value="0"><small id="easyClock">00:00</small></div>
+<p id="easyProgress" class="muted"></p><p id="easyLine"></p><p id="easyNext" class="muted"></p>
+<button id="easyTap" class="primary wide">이 가사 시작 찍기</button>
+<div class="row"><button id="easyUndo">마지막 찍기 취소</button><button id="easyFinish">여기서 끝내고 적용</button></div>
+<button id="easyBack" class="wide">가사 입력으로 돌아가기</button>
+</div>
+<p id="easyError" role="alert" hidden></p>
+<button id="easyClose" class="wide">닫기</button>
+</dialog>
 <dialog id="manualBox"><h2 id="manualTitle">가사 직접 추가</h2>
 <img id="manualPreview" alt="가사 위치 미리보기">
 <div class="row"><button id="manualPlay">▶</button><input id="manualSeek" type="range" min="0" max="1" step=".01" value="0"><small id="manualClock">00:00</small></div>

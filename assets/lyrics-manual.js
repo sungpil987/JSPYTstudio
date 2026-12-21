@@ -56,5 +56,49 @@
   if(t-pending<.01-EPS)throw Error('시작보다 0.01초 이상 뒤에서 끝을 찍어 주세요.');
   return {marks:marks.concat([{start:pending,end:t}]),pending:null};
  }
- return {parse,plan,mark,round};
+ // A single start tap closes the preceding line. Times use the video clock.
+ function addStart(starts,t,total,limit){
+  t=round(t);
+  if(!Number.isFinite(t)||t<0||t>limit-.01||starts.length>=total)
+   throw Error('재생 위치를 확인하세요.');
+  if(starts.length&&t-starts[starts.length-1]<.01-EPS)
+   throw Error('다음 가사는 이전 시작보다 뒤에서 찍어 주세요.');
+  return starts.concat(t);
+ }
+ function timed(rows,starts,end,limit){
+  if(!starts.length||starts.length>rows.length||!Number.isFinite(end)||end>limit+EPS)
+   throw Error('찍은 시간과 끝 위치를 확인하세요.');
+  return starts.map((start,i)=>{
+   let stop=i+1<starts.length?starts[i+1]:round(end);
+   if(!Number.isFinite(start)||start<0||stop-start<.01-EPS)throw Error('끝은 마지막 시작보다 뒤여야 해요.');
+   return {...rows[i],start,end:stop};
+  });
+ }
+ // This is a proportional estimate; it does not detect vocals.
+ function estimate(rows,from,to,limit){
+  if(!rows.length||!Number.isFinite(from)||!Number.isFinite(to)||from<0||to>limit+EPS||to-from<rows.length*.01-EPS)
+   throw Error('음원 안에서 가사를 나눌 충분한 시간 범위를 선택하세요.');
+  let weights=rows.map(r=>Math.max(1,(r.en||r.ko||'').trim().split(/\s+/).length));
+  let sum=weights.reduce((a,b)=>a+b,0),used=0;
+  let starts=rows.map((r,i)=>{let t=round(from+(to-from)*used/sum);used+=weights[i];return t});
+  return timed(rows,starts,to,limit);
+ }
+ // Existing timings can be reused in order when the line counts agree.
+ function reuse(rows,cues){
+  if(!rows.length||!cues.length)return null;
+  let matched=cues;
+  if(rows.length!==cues.length){
+   const key=s=>String(s||'').toLowerCase().replace(/\([^()]*\)|\[[^\[\]]*\]/g,'').replace(/[^a-z0-9가-힣]/g,'');
+   let pos=0;matched=[];
+   for(let r of rows){
+    let k=key(r.en);if(k.length<3)return null;
+    while(pos<cues.length&&key(cues[pos].en)!==k)pos++;
+    if(pos===cues.length)return null;
+    matched.push(cues[pos++]);
+   }
+  }
+  let translated=rows.some(r=>!!r.ko);
+  return matched.map((c,i)=>({...c,en:rows[i].en||c.en,ko:rows[i].ko||'',translated}));
+ }
+ return {parse,plan,mark,round,addStart,timed,estimate,reuse};
 });

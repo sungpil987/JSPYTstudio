@@ -165,3 +165,20 @@ position. Multiple lines can be pasted and timed by tapping their starts and
 ends during playback. Existing cues can be edited, deleted and restored.
 Overlapping cues require confirmation before replacement. SRT/LRC import
 remains available. This build installs separately as clean4910.
+
+## Jogic 4.9.11 easy lyric entry
+
+Use **가사 한 번에 넣기** after selecting audio. Paste from the clipboard or
+type English and Korean on the same line or on successive lines. Blank lines
+are optional. No SRT/LRC or API key is required.
+
+The automatic button reuses existing cue times when possible. Equal line
+counts reuse times in order; otherwise all pasted English lines must match
+existing lines in order. Without matching times it estimates a proportional
+timeline over the audio. This estimate does not recognize vocals and can
+drift during instrumental passages. Optionally set the start/end range.
+For precise timing, play the audio and tap once at each line's start, then
+tap to finish the last line. Each next start ends the previous line.
+Replacing existing lyrics asks for confirmation, and direct edits can be
+undone. The older detailed editor remains under **직접 편집**.
+This build installs separately as clean4911.

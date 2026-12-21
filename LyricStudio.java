@@ -363,6 +363,15 @@ public class LyricStudio extends Activity {
     ((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Jogic",s));message("copied","클립보드에 복사했어요");
    });
   }
+  @JavascriptInterface public String pasteText(){
+   try{
+    android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+    ClipData clip=cm.getPrimaryClip();
+    if(clip==null||clip.getItemCount()==0)return "";
+    CharSequence text=clip.getItemAt(0).getText();
+    return text!=null&&text.length()<=200000?text.toString():"";
+   }catch(Exception e){return "";}
+  }
   @JavascriptInterface public String overlay(String spec,int ms){if(spec==null||spec.length()>2000000)return "";return LyricStudio.this.overlay(spec,ms);}
   @JavascriptInterface public String preview(String spec,int ms){if(spec==null||spec.length()>2000000)return "";return LyricStudio.this.preview(spec,ms);}
   @JavascriptInterface public int play(int ms){

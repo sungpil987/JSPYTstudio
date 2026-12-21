@@ -269,7 +269,7 @@ public class Smoke extends Instrumentation {
    throw new Exception("GIF color mismatch "+c+" channel "+channel);
  }
  void checkPlainPaste()throws Exception{
-  Activity lyric=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean4910","kr.jspyt.studio.LyricStudio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+  Activity lyric=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean4911","kr.jspyt.studio.LyricStudio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
   java.lang.reflect.Field web=lyric.getClass().getDeclaredField("web");web.setAccessible(true);
   runOnMainSync(()->{try{page=(WebView)web.get(lyric);}catch(Exception e){throw new RuntimeException(e);}});
   waitFor("typeof LyricsCore==='object' && typeof pasteError==='function'");
@@ -324,6 +324,17 @@ public class Smoke extends Instrumentation {
   waitFor("!document.getElementById('manualBox').open && data.cues.length===2 && data.cues[0].start===1 && data.cues[1].end===4 && data.cues[1].ko==='다음'");
   eval("edit(1);document.getElementById('editDelete').click();document.getElementById('askYes').click()");
   waitFor("data.cues.length===1 && !document.getElementById('editBox').open");
+  eval("data.cues=[];data.offset=0;duration=10;document.getElementById('quickManual').click()");
+  waitFor("document.getElementById('easyBox').open && document.getElementById('easyAuto').disabled");
+  runOnMainSync(()->((android.content.ClipboardManager)lyric.getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("test","Hello\n안녕\n\nGoing fishing 낚시하러 가자")));
+  eval("document.getElementById('easyPaste').click()");
+  waitFor("document.getElementById('easyRaw').value.includes('Going fishing') && !document.getElementById('easyAuto').disabled");
+  eval("document.getElementById('easyAuto').click()");
+  waitFor("!document.getElementById('easyBox').open && data.cues.length===2 && data.cues[0].start===0 && data.cues[1].end===10 && data.cues[1].ko==='낚시하러 가자'");
+  eval("document.getElementById('easyOpen').click();document.getElementById('easyRaw').value='Hello\\n안녕하세요\\n\\nGoing fishing 낚시 갈래';easyHint();document.getElementById('easyAuto').click();document.getElementById('askYes').click()");
+  waitFor("!document.getElementById('easyBox').open && data.cues[0].ko==='안녕하세요' && data.cues[1].end===10");
+  eval("data.cues=[];document.getElementById('easyOpen').click();document.getElementById('easyRaw').value='Hello | 안녕\\nNext | 다음';easyHint();document.getElementById('easyRecord').click();pauseSong();seekSong(1,false);document.getElementById('easyTap').click();seekSong(2,false);document.getElementById('easyTap').click();seekSong(3,false);document.getElementById('easyFinish').click()");
+  waitFor("!document.getElementById('easyBox').open && data.cues.length===2 && data.cues[0].start===1 && data.cues[0].end===2 && data.cues[1].end===3 && data.cues[1].ko==='다음'");
   checkLyricFont(lyric);
   eval("duration=10;data.offset=0;data.cues=[{start:1,end:3,en:'A',ko:'가'},{start:3,end:5,en:'B',ko:'나'},{start:5,end:8,en:'C',ko:'다'}];openTiming(1)");
   waitFor("document.getElementById('timingBox').open && timingIndex===1");
@@ -350,7 +361,7 @@ public class Smoke extends Instrumentation {
  public void onStart(){
   Bundle b=new Bundle();
   try{
-   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean4910","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean4911","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
    runOnMainSync(()->page=(WebView)((ViewGroup)((ViewGroup)act.findViewById(android.R.id.content)).getChildAt(0)).getChildAt(0));
    waitFor("typeof startNeural==='function' && typeof startAuto==='function' && !!window.Phone");
    checkMusic(act);b.putString("music_import_preview_long","PASS");
