@@ -6,12 +6,15 @@ node test/lyrics-align.test.js
 node test/lyrics-timing.test.js
 node test/lyrics-pairs.test.js
 node test/lyrics-manual.test.js
+node test/lyrics-auto.test.js
 node --check assets/sentences.js
 B="$ANDROID_HOME/build-tools/35.0.0"
 J="$ANDROID_HOME/platforms/android-35/android.jar"
 mkdir -p build/test/classes build/test/assets build/gif-test
 javac --release 8 -d build/gif-test GifFrames.java test/GifFramesTest.java
 java -cp build/gif-test kr.jspyt.studio.GifFramesTest
+javac --release 8 -d build/gif-test SongEnvelope.java test/SongEnvelopeTest.java
+java -cp build/gif-test kr.jspyt.studio.SongEnvelopeTest
 base64 -d test/gif-colors.b64 > build/test/assets/backdrop.gif
 ffmpeg -hide_banner -loglevel error -y -f lavfi -i "color=c=red:s=160x90:r=15:d=0.8" -vf "drawbox=x=0:y=0:w=iw:h=ih:color=blue:t=fill:enable='gte(t,0.4)'" -c:v libx264 -pix_fmt yuv420p -movflags +faststart build/test/assets/backdrop.mp4
 "$B/aapt2" link -I "$J" --manifest test/AndroidManifest.xml -A build/test/assets -o build/test/base.apk
@@ -32,7 +35,7 @@ if [ "${GITHUB_ACTIONS:-}" = "true" ] && [ "$(adb shell getprop ro.kernel.qemu |
 fi
 adb install --no-incremental JSPYT-Studio.apk
 adb install --no-incremental build/test.apk
-adb shell pm grant kr.jspyt.studio.clean4911 android.permission.RECORD_AUDIO
+adb shell pm grant kr.jspyt.studio.clean4912 android.permission.RECORD_AUDIO
 adb logcat -c
 adb shell am instrument -w kr.jspyt.test/.Smoke | tee build/result.txt
 adb logcat -d -t 2000 | grep -E 'chromium|FATAL EXCEPTION|kr.jspyt|MediaCodec|CodecException|JogicSync' | tail -45 || true
@@ -44,5 +47,5 @@ for f in $(find build/videos -name '*.mp4'); do
  ffmpeg -v error -xerror -i "$f" -f null -
 done
 find build/videos -name '*.mp4' -exec ffprobe -v error -show_entries stream=codec_name {} \; | grep codec_name=aac
-adb pull /sdcard/Android/data/kr.jspyt.studio.clean4911/files/jogic-sync-test.mp4 build/jogic-sync-test.mp4
+adb pull /sdcard/Android/data/kr.jspyt.studio.clean4912/files/jogic-sync-test.mp4 build/jogic-sync-test.mp4
 python3 test/check_sync.py build/jogic-sync-test.mp4

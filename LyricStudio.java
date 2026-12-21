@@ -353,6 +353,22 @@ public class LyricStudio extends Activity {
     event("search",result);
    });
   }
+  @JavascriptInterface public void autoPrepare(String artist,String title){
+   if(artist==null||title==null||artist.length()>150||title.length()>150)return;
+   work("가사 자동 싱크",()->{
+    JSONObject out=new JSONObject();JSONArray levels=new JSONArray(),lyrics=new JSONArray();
+    try{
+     SongAudio.Pcm pcm=SongAudio.canonical(audio);
+     if(pcm!=null)try(InputStream in=pcm.open()){
+      for(int v:SongEnvelope.read(in,pcm.rate,pcm.channels,pcm.frames,()->check()))levels.put(v);
+     }
+    }catch(Exception e){check();}
+    check();
+    try{lyrics=SongLookup.timed(artist,title,prefs.getLong("duration",0)/1000.0);}
+    catch(Exception e){out.put("lookupFailed",true);}
+    check();out.put("levels",levels);out.put("lyrics",lyrics);event("autoReady",out);
+   });
+  }
   @JavascriptInterface public void cover(String id){work("커버 검색",()->{coverBytes(SongLookup.cover(id));setBackdrop("cover");message("cover","커버 적용 완료");});}
   @JavascriptInterface public void translate(String key,String artist,String title,String rows){
    if(rows==null||rows.length()>1000000)return;

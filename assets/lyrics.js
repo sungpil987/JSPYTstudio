@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id),C=LyricsCore;
-const defaults={artist:'',title:'',mode:'soft',videoMode:'crop',offset:0,english:true,korean:true,italic:true,color:'#ffd632',size:.038,margin:.055,opacity:.5,resolution:'720',fps:'15',cues:[]};
+const defaults={artist:'',title:'',mode:'soft',videoMode:'crop',offset:0,english:true,korean:true,italic:true,color:'#ffd632',size:.038,margin:.055,opacity:.5,resolution:'720',fps:'15',cues:[],autoNote:''};
 let data={...defaults,cues:[]},duration=0,audioName='',hasCover=false,busy=false,playing=false,at=0,saveTimer,noticeTimer,searchResult=null,shown=40,editing=-1,pendingSearch=false,answer=null;
 let hasVideo=false,backdrop='cover',videoName='',videoDuration=0,videoToken='',audioReady=false;
 let hasGif=false,gifName='',gifDuration=0,gifFrames=0;
@@ -59,8 +59,8 @@ function status(){ $('audioName').textContent=duration?audioName+' · '+time(dur
  $('seek').max=Math.max(1,duration);$('seek').value=at;$('clock').textContent=time(at)+' / '+time(duration);
  $('play').textContent=playing?'Ⅱ':'▶';$('play').disabled=busy||!duration;
  $('quickManual').disabled=$('easyOpen').disabled=$('manual').disabled=$('manualBatchOpen').disabled=busy||!duration;
+ $('autoResult').textContent=data.autoNote||'';$('autoResult').hidden=!data.autoNote;
  if($('manualBox').open)manualStatus();
- if($('easyBox').open)easyStatus();
  if($('timingBox').open){$('timingSeek').max=Math.max(1,duration);$('timingSeek').value=at;$('timingClock').textContent=clockTime(at);$('timingPlay').textContent=playing?'Ⅱ':'▶'}
 }
 function lock(b,label='처리 중'){busy=b;$('controls').disabled=b;$('job').hidden=!b;$('jobText').textContent=label;$('progress').value=0;$('cancel').hidden=label!=='영상 출력';status()}
@@ -70,8 +70,9 @@ function normalize(rows){
  let out=[];for(let c of rows){let prev=out.at(-1);if(prev&&Math.abs(c.start-prev.start)<.0005){prev.en=[prev.en,c.en].filter(Boolean).join(' / ').slice(0,1000);prev.ko=[prev.ko,c.ko].filter(Boolean).join(' / ').slice(0,1000);prev.translated=prev.translated||c.translated;prev.end=Math.max(prev.end,c.end)}else out.push(c)}
  out.forEach((c,i)=>{if(i+1<out.length)c.end=Math.min(c.end,out[i+1].start)});return out.filter(c=>c.end>c.start);
 }
-function applyCues(rows){let n=normalize(rows);if(!n.length)throw Error('읽을 수 있는 시간 표시 자막이 없어요');clearPairUndo();data.cues=n;shown=40;at=0;lastPreviewCue=-999;save();list();status();preview(true)}
+function applyCues(rows){let n=normalize(rows);if(!n.length)throw Error('읽을 수 있는 시간 표시 자막이 없어요');clearPairUndo();data.cues=n;data.autoNote='';shown=40;at=0;lastPreviewCue=-999;save();list();status();preview(true)}
 function list(){
+ $('cueCount').textContent=data.cues.length?'자막 '+data.cues.length+'개':'자막 없음';
  let root=$('cueList');root.replaceChildren();
  data.cues.slice(0,shown).forEach((c,i)=>{
   let div=document.createElement('div');div.className='cue';let b=document.createElement('button');
@@ -151,7 +152,8 @@ $('manualStartHere').onclick=()=>{
 };
 $('manualEndHere').onclick=()=>{try{$('manualEnd').value=manualTime().toFixed(3);manualError()}catch(e){manualError(e.message)}};
 function manualChanged(next){
- manualBefore={before:data.cues.map(c=>({...c})),after:JSON.stringify(next)};
+ manualBefore={before:data.cues.map(c=>({...c})),beforeNote:data.autoNote||'',after:JSON.stringify(next)};
+ data.autoNote='';
  $('manualUndo').hidden=false;clearPairUndo();data.cues=next;save();list();status();preview(true);
 }
 async function manualCommit(rows,editing=-1){
@@ -228,124 +230,92 @@ $('manualUndo').onclick=async()=>{
  if(!manualBefore)return;
  if(JSON.stringify(data.cues)!==manualBefore.after)return notify('이후 자막이 바뀌어 되돌릴 수 없어요.');
  if(!(await ask('직접 편집하기 전으로 되돌릴까요?')))return;
- data.cues=manualBefore.before;manualBefore=null;$('manualUndo').hidden=true;save();list();status();preview(true);
+ data.cues=manualBefore.before;data.autoNote=manualBefore.beforeNote||'';manualBefore=null;$('manualUndo').hidden=true;save();list();status();preview(true);
 };
-// Paste once, then reuse existing times or estimate a new timeline.
-let easyRows=[],easyStarts=[],easyRangeChanged=false,easyRecording=false,easySaving=false,easyDragResume=false;
+// One action imports lyrics and uses a timed reference when available.
+const A=LyricsAuto;
+let autoPending=null;
 function easyError(msg=''){$('easyError').textContent=msg;$('easyError').hidden=!msg}
-function easyBounds(){return [Math.max(0,data.offset),Math.min(duration,duration+data.offset)]}
 function easyParse(){
- let rows=M.parse($('easyRaw').value,true),hasTranslation=rows.some(r=>!!r.ko);
- return rows.map(r=>({...r,translated:hasTranslation}));
+ let lines=LyricsAlign.parse($('easyRaw').value);
+ return M.parse(lines.join('\n'),true).map(r=>({...r,translated:true}));
 }
 function easyHint(){
- let raw=$('easyRaw').value.trim();
- $('easyAuto').disabled=$('easyRecord').disabled=!raw;
+ let raw=$('easyRaw').value.trim();$('easyAuto').disabled=!raw;
  if(!raw){$('easyHint').textContent='';return}
- try{
-  let rows=easyParse(),reuse=!easyRangeChanged&&!!M.reuse(rows,data.cues);
-  $('easyHint').textContent=rows.length+'줄 · '+(reuse?'기존 자막 시간을 순서대로 사용':'선택 범위에 시간을 추정 배치');
- }catch(e){$('easyHint').textContent=e.message;$('easyAuto').disabled=$('easyRecord').disabled=true}
+ try{$('easyHint').textContent=easyParse().length+'줄 인식했어요.'}
+ catch(e){$('easyHint').textContent=e.message;$('easyAuto').disabled=true}
 }
-function easyStatus(){
- if(!easyRecording)return;
- let n=easyStarts.length,total=easyRows.length,done=n>=total;
- $('easySeek').max=Math.max(1,duration);
- $('easySeek').value=at;$('easyClock').textContent=clockTime(at);
- $('easyPlay').textContent=playing?'Ⅱ':'▶';
- $('easyProgress').textContent='시작 찍기 '+n+' / '+total;
- $('easyLine').textContent=done?'모든 줄의 시작을 찍었어요.': [easyRows[n].en,easyRows[n].ko].filter(Boolean).join('\n');
- $('easyNext').textContent=done?'마지막 가사가 끝날 때 적용을 누르세요.':
-  n+1<total?'다음 줄\n'+[easyRows[n+1].en,easyRows[n+1].ko].filter(Boolean).join('\n'):'마지막 줄';
- $('easyTap').disabled=done;
- $('easyUndo').disabled=!n;$('easyFinish').disabled=!n;
- $('easyFinish').textContent=done?'끝내고 적용':'여기서 끝내고 적용';
+function easyWorking(on){
+ $('easyConfig').hidden=on;$('easyWorking').hidden=!on;$('easyClose').textContent=on?'취소':'닫기';
+}
+function songIdentity(){
+ let stem=audioName.replace(/\.[^.]+$/,''),parts=stem.split(/\s+[-–—]\s+/);
+ return {artist:String(data.artist||(parts.length>1?parts[0]:'')).trim().slice(0,150),
+  title:String(data.title||(parts.length>1?parts.slice(1).join(' - '):stem)).trim().slice(0,150)};
 }
 function openEasy(){
  if(!duration||busy)return notify('음원을 먼저 선택하세요.');
  let t;try{t=manualTime()}catch(e){return notify(e.message)}
- pauseSong();at=t;easyRows=[];easyStarts=[];easyRecording=false;easySaving=false;easyRangeChanged=false;
- $('easyRaw').value='';$('easyConfig').hidden=false;$('easyRecording').hidden=true;
- $('easyLoad').hidden=!data.cues.length;
- let [lo,hi]=easyBounds();$('easyFrom').value=lo.toFixed(3);$('easyTo').value=hi.toFixed(3);
- easyError();easyHint();$('easyBox').showModal();status();preview(true);
+ pauseSong();at=t;autoPending=null;
+ $('easyRaw').value='';$('easyLoad').hidden=!data.cues.length;
+ easyWorking(false);easyError();easyHint();$('easyBox').showModal();status();preview(true);
 }
-$('quickManual').onclick=$('easyOpen').onclick=openEasy;
-$('easyRaw').addEventListener('input',()=>{easyError();easyHint()});
-for(let id of ['easyFrom','easyTo'])$(id).addEventListener('input',()=>{easyRangeChanged=true;easyError();easyHint()});
-$('easyPaste').onclick=async()=>{
- let raw=Song.pasteText();
- if(!raw)return easyError('클립보드에 붙여넣을 텍스트가 없거나 20만 자를 넘어요.');
- if($('easyRaw').value.trim()&&!(await ask('입력한 가사를 클립보드 내용으로 바꿀까요?')))return;
- $('easyRaw').value=raw;easyError();easyHint();
+$('easyOpen').onclick=openEasy;
+$('quickManual').onclick=()=>{
+ if(!duration||busy)return;
+ let raw=Song.pasteText();openEasy();
+ if(raw&&$('easyBox').open){$('easyRaw').value=raw;easyHint();runEasy()}
 };
+$('easyRaw').addEventListener('input',()=>{easyError();easyHint()});
 $('easyLoad').onclick=async()=>{
  if($('easyRaw').value.trim()&&!(await ask('입력한 가사를 현재 자막으로 바꿀까요?')))return;
  $('easyRaw').value=data.cues.map(c=>[c.en,c.ko].filter(Boolean).join('\n')).join('\n\n');
  easyError();easyHint();
 };
-async function easyCommit(next){
- if(easySaving)return;
- easySaving=true;
- try{
-  if(data.cues.length&&!(await ask('기존 자막 '+data.cues.length+'개를 새 가사로 바꿀까요? 적용 후 되돌릴 수 있어요.')))return;
-  pauseSong();manualChanged(next);$('easyBox').close();easyRecording=false;
-  seekSong(C.clamp(next[0].start+data.offset,0,duration),false);notify('가사 '+next.length+'줄 적용 완료');
- }finally{easySaving=false}
+function applyAutomatic(rows,note){
+ let next=M.plan([],rows,duration,0).cues;
+ pauseSong();manualChanged(next);data.autoNote=note;save();status();
+ $('easyBox').close();seekSong(C.clamp(next[0].start+data.offset,0,duration),false);
+ notify(note);
 }
-$('easyAuto').onclick=async()=>{
+function runEasy(){
+ if(autoPending||busy)return;
  try{
-  let rows=easyParse(),next=!easyRangeChanged?M.reuse(rows,data.cues):null;
-  if(!next){
-   if(!$('easyFrom').value.trim()||!$('easyTo').value.trim())throw Error('시작과 끝 시간을 입력하세요.');
-   let [lo,hi]=easyBounds(),from=+$('easyFrom').value,to=+$('easyTo').value;
-   if(from<lo||to>hi)throw Error('표시 가능한 음원 범위 안에서 시간을 선택하세요.');
-   next=M.plan([],M.estimate(rows,from,to,duration),duration,data.offset).cues;
+  let rows=easyParse();
+  // An existing estimated timeline is worth replacing with a real reference if possible.
+  let local=!data.autoNote.includes('추정')?A.match(rows,data.cues,duration,true):null;
+  if(local){applyAutomatic(local.cues,'기존 자막 시간에 맞춰 적용했어요.');return}
+  let identity=songIdentity();
+  autoPending={rows,...identity};easyError();easyWorking(true);
+  Song.autoPrepare(identity.artist,identity.title);
+ }catch(e){autoPending=null;easyWorking(false);easyError(e.message)}
+}
+function finishAutomatic(o){
+ if(!autoPending)return;
+ let {rows,artist=data.artist,title=data.title}=autoPending;autoPending=null;easyWorking(false);
+ try{
+  let candidates=[];
+  for(let x of (o.lyrics||[])){
+   try{candidates.push({...x,cues:C.parseLrc(x.lrc,duration)})}catch(e){}
   }
-  easyError();await easyCommit(next);
- }catch(e){easyError(e.message)}
-};
-$('easyRecord').onclick=()=>{
- try{
-  let rows=easyParse(),[lo,hi]=easyBounds();if(hi<=lo)throw Error('표시 가능한 음원 범위가 없어요.');
-  easyRows=rows;easyStarts=[];easyRecording=true;easyDragResume=false;
-  $('easyConfig').hidden=true;$('easyRecording').hidden=false;easyError();
-  seekSong(lo,false);easyStatus();if(audioReady)toggleSong();
- }catch(e){easyError(e.message)}
-};
-$('easyPlay').onclick=toggleSong;
-$('easySeek').addEventListener('pointerdown',()=>{easyDragResume=playing;if(playing)pauseSong()});
-$('easySeek').oninput=()=>seekSong(+$('easySeek').value,false);
-$('easySeek').onchange=()=>{if(easyDragResume){easyDragResume=false;startSong()}status()};
-$('easySeek').addEventListener('pointercancel',()=>{easyDragResume=false;status()});
-function easyTapAt(t){
- try{
-  let [lo,hi]=easyBounds();
-  if(t<lo)throw Error('표시 가능한 음원 위치에서 찍어 주세요.');
-  easyStarts=M.addStart(easyStarts,t,easyRows.length,hi);
-  easyError();easyStatus();
+  let best=A.select(rows,candidates,duration,artist,title);
+  if(best){applyAutomatic(best.cues,'시간 표시 가사에 맞춰 적용했어요.');return}
+  let estimated=A.estimate(rows,duration,Array.isArray(o.levels)?o.levels:[]);
+  applyAutomatic(estimated,'시간 표시 가사를 찾지 못해 시간을 추정했어요. 미리보기에서 싱크를 확인해 주세요.');
  }catch(e){easyError(e.message)}
 }
-$('easyTap').onclick=()=>{try{easyTapAt(manualTime())}catch(e){easyError(e.message)}};
-$('easyUndo').onclick=()=>{easyStarts.pop();easyError();easyStatus()};
-$('easyFinish').onclick=async()=>{
- try{
-  if(!easyStarts.length)return;
-  let t=Math.min(manualTime(),easyBounds()[1]);pauseSong();at=t;status();
-  let rows=M.timed(easyRows,easyStarts,t,duration);
-  let next=M.plan([],rows,duration,data.offset).cues;
-  if(easyStarts.length<easyRows.length&&!(await ask('찍은 '+easyStarts.length+'줄만 적용하고 나머지는 건너뛸까요?')))return;
-  await easyCommit(next);
- }catch(e){easyError(e.message)}
+$('easyAuto').onclick=runEasy;
+$('easyPaste').onclick=async()=>{
+ let raw=Song.pasteText();
+ if(!raw)return easyError('클립보드에 텍스트가 없거나 20만 자를 넘어요.');
+ if($('easyRaw').value.trim()&&$('easyRaw').value!==raw&&!(await ask('입력한 가사를 클립보드 내용으로 바꿀까요?')))return;
+ $('easyRaw').value=raw;easyError();easyHint();runEasy();
 };
-$('easyBack').onclick=async()=>{
- if(easyStarts.length&&!(await ask('찍은 시간을 지우고 가사 입력으로 돌아갈까요?')))return;
- pauseSong();easyRecording=false;easyStarts=[];$('easyConfig').hidden=false;$('easyRecording').hidden=true;easyError();status();
-};
-async function closeEasy(){
- if(easySaving)return;
- if($('easyRaw').value.trim()&&!(await ask('저장하지 않은 가사 입력을 닫을까요?')))return;
- pauseSong();easyRecording=false;$('easyBox').close();status();preview(true);
+function closeEasy(){
+ if(autoPending){autoPending=null;Song.cancel();pauseSong();$('easyBox').close();easyWorking(false);return}
+ if($('easyRaw').value.trim()){ask('저장하지 않은 가사 입력을 닫을까요?').then(ok=>{if(ok){pauseSong();$('easyBox').close();status();preview(true)}});return}
+ pauseSong();$('easyBox').close();status();preview(true);
 }
 $('easyClose').onclick=closeEasy;
 $('easyBox').addEventListener('cancel',e=>{e.preventDefault();closeEasy()});
@@ -662,11 +632,19 @@ requestAnimationFrame(playbackTick);
 function songEvent(type,raw){
  let o;try{o=JSON.parse(raw)}catch{return}
  if(type==='working'){lock(true,o.message);return}
- if(type==='idle'){lock(false);if(pendingSearch){pendingSearch=false;setTimeout(search,250)}return}
- if(type==='error'){if(playPending!==null)pauseSong();notify(o.message);status();return}
+ if(type==='idle'){
+  lock(false);
+  if(autoPending){autoPending=null;easyWorking(false);easyError('자동 싱크를 마치지 못했어요. 다시 시도해 주세요.')}
+  if(pendingSearch){pendingSearch=false;setTimeout(search,250)}return
+ }
+ if(type==='error'){
+  if(autoPending){autoPending=null;easyWorking(false);easyError(o.message);return}
+  if(playPending!==null)pauseSong();notify(o.message);status();return
+ }
+ if(type==='autoReady'){finishAutomatic(o);return}
  if(type==='audioReady'){audioReady=true;duration=o.duration/1000;status();preview(true);return}
  if(type==='audio'){
-  audioReady=true;duration=o.duration/1000;audioName=o.name;setBackdropState(JSON.parse(Song.state()));clearPairUndo();data.cues=[];searchResult=null;shown=40;
+  audioReady=true;duration=o.duration/1000;audioName=o.name;setBackdropState(JSON.parse(Song.state()));clearPairUndo();data.cues=[];data.autoNote='';searchResult=null;shown=40;
   let stem=o.name.replace(/\.[^.]+$/,''),parts=stem.split(/\s+[-–—]\s+/);
   data.artist=o.artist|| (parts.length>1?parts[0]:'');data.title=o.title||(parts.length>1?parts.slice(1).join(' - '):stem);
   at=0;playing=false;setFields();list();save();status();preview(true);

@@ -182,3 +182,24 @@ tap to finish the last line. Each next start ends the previous line.
 Replacing existing lyrics asks for confirmation, and direct edits can be
 undone. The older detailed editor remains under **직접 편집**.
 This build installs separately as clean4911.
+
+## Jogic 4.9.12 automatic lyric timing
+
+After choosing the audio, copy the lyrics and tap **클립보드 가사 자동 넣기**.
+The main button reads the clipboard only when tapped. Alternatively use
+**가사 자동 싱크** to paste or type in the dialog. No timestamps, SRT/LRC,
+API key or per-line tapping are required.
+
+The editor first tries to align the pasted lines with the current timed
+subtitles. If needed, it searches LRCLIB using the artist and title (or the
+audio filename). Only that metadata is sent to the service. Candidate
+recordings are checked against the duration and English words. Korean-only
+input can use the existing order when the line counts agree, or a closely
+matching title, artist and duration for online results.
+
+When no suitable timed reference is available, the editor estimates timings
+from the audio level and line lengths. This does not recognize singing and can
+drift during instrumental sections. A persistent notice identifies the
+estimate. Preview the result and use **방금 변경 되돌리기** if needed.
+Detailed timing controls remain under **추가 기능 · 직접 편집**.
+This build installs separately as clean4912.
