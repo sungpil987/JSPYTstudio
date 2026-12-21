@@ -543,7 +543,7 @@ $('useCover').onclick=()=>Song.backdrop('cover');
 $('useVideo').onclick=()=>Song.backdrop('video');
 $('useGif').onclick=()=>Song.backdrop('gif');
 $('import').onclick=()=>Song.pickSubs();
-function search(){if(!duration)return notify('먼저 음원을 선택하세요');if(!data.artist.trim()||!data.title.trim())return notify('아티스트와 곡 제목을 입력하세요');
+function search(){if(!duration)return notify('먼저 음원을 선택하세요');if(!data.title.trim())return notify('곡 제목을 입력하세요');
  syncFields();save();lock(true,'검색');Song.search(data.artist.trim(),data.title.trim());
 }
 $('search').onclick=search;
@@ -779,7 +779,7 @@ function songEvent(type,raw){
   data.artist=o.artist|| (parts.length>1?parts[0]:'');data.title=o.title||(parts.length>1?parts.slice(1).join(' - '):stem);
   at=0;playing=false;setFields();list();save();status();preview(true);
   $('lyricsResults').replaceChildren();$('coverResults').replaceChildren();$('searchInfo').textContent='';
-  pendingSearch=!!(data.artist&&data.title);notify('음원 가져오기 완료');return;
+  pendingSearch=!!data.title.trim();notify('음원 가져오기 완료 · 가사를 찾아요');return;
  }
  if(type==='search'){results(o);return}
  if(type==='backdrop'){setBackdropState(o);notify(o.backdrop==='video'?'배경 영상 적용 완료':o.backdrop==='gif'?'GIF 커버 적용 완료':'커버 적용 완료');return}

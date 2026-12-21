@@ -350,7 +350,7 @@ public class LyricStudio extends Activity {
     JSONObject result=SongLookup.search(artist,title,duration);
     JSONObject found=LyricFinder.find(artist,title,duration,()->check());
     result.put("lyrics",found.getJSONArray("lyrics"));result.put("providers",found.getJSONArray("providers"));
-    check();if(!cover.isFile()){JSONArray covers=result.getJSONArray("covers");
+    check();if(!cover.isFile()&&!artist.trim().isEmpty()){JSONArray covers=result.getJSONArray("covers");
      for(int i=0;i<Math.min(5,covers.length());i++){try{check();coverBytes(SongLookup.cover(covers.getJSONObject(i).getString("id")));result.put("coverLoaded",true);break;}catch(Exception ignored){}}
     }
     check();event("search",result);

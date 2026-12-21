@@ -72,7 +72,7 @@ final class SongLookup {
  static JSONObject search(String artist,String title,double seconds)throws Exception{
   JSONObject result=new JSONObject();JSONArray lyrics=new JSONArray(),covers=new JSONArray(),errors=new JSONArray();
   try{
-   String q="recording:"+literal(title)+" AND artist:"+literal(artist);
+   String q="recording:"+literal(title)+(artist.trim().isEmpty()?"":" AND artist:"+literal(artist));
    JSONObject root=new JSONObject(json("https://musicbrainz.org/ws/2/recording/?fmt=json&limit=8&query="+enc(q)));
    JSONArray recordings=root.optJSONArray("recordings");HashSet<String> seen=new HashSet<>();
    if(recordings!=null)for(int i=0;i<recordings.length()&&covers.length()<10;i++){
