@@ -725,8 +725,7 @@ async function useLyrics(x,diff){
 }
 $('copyPrompt').onclick=()=>{
  if(!data.cues.length)return notify('가사를 먼저 불러오세요');
- let prompt='아래 원문을 자연스러운 한국어 힙합 자막으로 번역해 줘. 문맥과 슬랭을 살려. 영어 원문 한 줄 아래에 한국어 번역 한 줄을 쓰고, 자막마다 빈 줄을 넣어 줘. 추임새는 영어만 남겨 줘. 영어 원문과 순서, 반복을 그대로 유지해. 설명, 제목, 번호, JSON, 마크다운 없이 가사와 번역만 출력해.\n\n'+data.cues.map(c=>c.en).join('\n\n');
- Song.copy(prompt);
+ Song.copy(data.cues.map(c=>c.en).join('\n\n'));
 };
 function pasteError(msg=''){$('pasteError').textContent=msg;$('pasteError').hidden=!msg}
 $('paste').onclick=()=>{if(!duration)return notify('음원을 먼저 선택하세요');$('pasteText').value='';pasteError();$('pasteBox').showModal()};
