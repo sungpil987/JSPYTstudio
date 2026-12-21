@@ -32,7 +32,7 @@ final class SongVideo {
     prev=cue.start;cues.add(cue);
    }
   }
-  int at(double time){double t=time-offset;int lo=0,hi=cues.size()-1,found=-1;while(lo<=hi){int m=(lo+hi)>>>1;if(cues.get(m).start<=t){found=m;lo=m+1;}else hi=m-1;}return found>=0&&t<cues.get(found).end?found:-1;}
+  int at(double time){double t=time-offset+1e-9;int lo=0,hi=cues.size()-1,found=-1;while(lo<=hi){int m=(lo+hi)>>>1;if(cues.get(m).start<=t){found=m;lo=m+1;}else hi=m-1;}return found>=0&&t<cues.get(found).end?found:-1;}
  }
  static long frameUs(long frame,int fps){return frame*1000000L/fps;}
  static long frameMs(long frame,int fps){return frame*1000L/fps;}

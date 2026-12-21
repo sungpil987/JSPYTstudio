@@ -30,7 +30,7 @@
   out.sort((a,b)=>a.start-b.start);return out;
  }
  function parse(text,duration){return /-->/.test(text)?parseSrt(text,duration):parseLrc(text,duration)}
- function at(cues,t,offset=0){t-=offset;let lo=0,hi=cues.length-1,found=-1;while(lo<=hi){let m=(lo+hi)>>>1;if(cues[m].start<=t){found=m;lo=m+1}else hi=m-1}return found>=0&&t<cues[found].end?found:-1}
+ function at(cues,t,offset=0){t=t-offset+1e-9;let lo=0,hi=cues.length-1,found=-1;while(lo<=hi){let m=(lo+hi)>>>1;if(cues[m].start<=t){found=m;lo=m+1}else hi=m-1}return found>=0&&t<cues[found].end?found:-1}
  function time(n){let ms=Math.max(0,Math.round(n*1000)),pad=(v,k=2)=>String(v).padStart(k,'0');return pad(Math.floor(ms/3600000))+':'+pad(Math.floor(ms/60000)%60)+':'+pad(Math.floor(ms/1000)%60)+','+pad(ms%1000,3)}
  function srt(cues,options,duration){
   let out=[];for(const c of cues){let start=Math.max(0,c.start+(+options.offset||0)),end=Math.min(duration||Infinity,c.end+(+options.offset||0));

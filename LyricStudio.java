@@ -17,6 +17,19 @@ import org.json.*;
 
 public class LyricStudio extends Activity {
  final ExecutorService jobs=Executors.newSingleThreadExecutor();
+ final ExecutorService lookup=Executors.newFixedThreadPool(3);
+ final java.util.concurrent.atomic.AtomicInteger generation=new java.util.concurrent.atomic.AtomicInteger();
+ volatile Future<JSONObject> fastJob;
+ volatile String fastKey="";
+ volatile long fastTime;
+ synchronized Future<JSONObject> quick(String artist,String title,double duration){
+  String key=artist+"\n"+title+"\n"+duration;
+  if(key.equals(fastKey)&&fastJob!=null&&!fastJob.isCancelled()&&System.nanoTime()-fastTime<120000000000L)return fastJob;
+  if(fastJob!=null)fastJob.cancel(true);
+  fastKey=key;fastTime=System.nanoTime();
+  fastJob=lookup.submit(()->LyricFinder.find(artist,title,duration,()->{if(closed||Thread.currentThread().isInterrupted())throw new InterruptedIOException();},true));
+  return fastJob;
+ }
  final Handler main=new Handler(Looper.getMainLooper());
  WebView web;File folder,audio,cover,video,gif;SharedPreferences prefs;MediaPlayer player;
  SongGif previewGif;
@@ -252,6 +265,7 @@ public class LyricStudio extends Activity {
  }
  protected void onActivityResult(int code,int result,Intent data){
   super.onActivityResult(code,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;Uri uri=data.getData();
+  if(code==1){generation.incrementAndGet();fastKey="";}
   if(code==1)work("음원 가져오기",()->importAudio(uri));
   if(code==2)work("커버 가져오기",()->importCover(uri));
   if(code==3)work("자막 가져오기",()->{
@@ -321,6 +335,27 @@ public class LyricStudio extends Activity {
    return Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP);
   }catch(Exception e){return "";}finally{if(frame!=null)frame.recycle();}
  }
+ void showProof(File file,String title){
+  if(closed||isFinishing()){file.delete();return;}
+  android.widget.VideoView view=new android.widget.VideoView(this);
+  android.widget.MediaController controls=new android.widget.MediaController(this);
+  view.setMediaController(controls);
+  android.widget.FrameLayout frame=new android.widget.FrameLayout(this);
+  frame.addView(view,new android.widget.FrameLayout.LayoutParams(-1,-2,android.view.Gravity.CENTER));
+  frame.setMinimumHeight(getResources().getDisplayMetrics().widthPixels*9/16);
+  boolean[] saving={false};
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle("최종 MP4 확인").setView(frame)
+   .setNegativeButton("편집으로",null).setPositiveButton("이 파일 저장",null).create();
+  dialog.setOnDismissListener(d->{view.stopPlayback();if(!saving[0])file.delete();});
+  dialog.show();
+  dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+   if(busy)return;
+   saving[0]=true;dialog.dismiss();
+   work("MP4 저장",()->{try{message("rendered",publish(file,title));}finally{file.delete();}});
+  });
+  view.setOnErrorListener((mp,w,e)->{message("error","최종 영상 재생 실패");dialog.dismiss();return true;});
+  view.setVideoPath(file.getAbsolutePath());view.start();
+ }
  public class Bridge {
   @JavascriptInterface public String state(){
    try{return backdropState().put("draft",prefs.getString("draft","")).put("duration",audio.isFile()?prefs.getLong("duration",0):0)
@@ -361,17 +396,33 @@ public class LyricStudio extends Activity {
     try{startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/x-subrip").putExtra(Intent.EXTRA_TITLE,name.replaceAll("[\\\\/\\r\\n]","_")),4);}catch(Exception e){message("error","파일 저장기 열기 실패");}
    });
   }
-  @JavascriptInterface public void search(String artist,String title){
+  @JavascriptInterface public void search(String artist,String title,int token){
    if(artist==null||title==null||artist.length()>150||title.length()>150)return;
-   work("검색",()->{
-    double duration=prefs.getLong("duration",0)/1000.0;
-    JSONObject result=SongLookup.search(artist,title,duration);
-    JSONObject found=LyricFinder.find(artist,title,duration,()->check());
-    result.put("lyrics",found.getJSONArray("lyrics"));result.put("providers",found.getJSONArray("providers"));
-    check();if(!cover.isFile()&&!artist.trim().isEmpty()){JSONArray covers=result.getJSONArray("covers");
-     for(int i=0;i<Math.min(5,covers.length());i++){try{check();coverBytes(SongLookup.cover(covers.getJSONObject(i).getString("id")));result.put("coverLoaded",true);break;}catch(Exception ignored){}}
-    }
-    check();event("search",result);
+   int g=generation.incrementAndGet();
+   double duration=prefs.getLong("duration",0)/1000.0;
+   Future<JSONObject> task=quick(artist,title,duration);
+   lookup.execute(()->{
+    try{JSONObject found=new JSONObject(task.get().toString());
+     if(generation.get()==g&&!closed)event("search",found.put("token",token));
+    }catch(Exception ignored){}
+   });
+   if(artist.isEmpty())return;
+   lookup.execute(()->{
+    try{
+     JSONObject result=SongLookup.search(artist,title,duration).put("token",token);
+     if(closed||generation.get()!=g)return;
+     event("covers",result);
+     JSONArray covers=result.getJSONArray("covers");
+     for(int i=0;i<Math.min(5,covers.length())&&!cover.isFile()&&!closed&&generation.get()==g;i++){
+      try{
+       byte[] bytes=SongLookup.cover(covers.getJSONObject(i).getString("id"));
+       synchronized(LyricStudio.this){
+        if(closed||generation.get()!=g||busy||cover.isFile())return;
+        coverBytes(bytes);event("autoCover",new JSONObject().put("token",token));return;
+       }
+      }catch(Exception ignored){}
+     }
+    }catch(Exception ignored){}
    });
   }
   @JavascriptInterface public void findLyrics(String artist,String title){
@@ -419,7 +470,7 @@ public class LyricStudio extends Activity {
      }
     }catch(Exception e){check();}
     check();
-    try{JSONObject found=LyricFinder.find(artist,title,prefs.getLong("duration",0)/1000.0,()->check());
+    try{JSONObject found=quick(artist,title,prefs.getLong("duration",0)/1000.0).get(5,TimeUnit.SECONDS);
      lyrics=found.getJSONArray("lyrics");out.put("providers",found.getJSONArray("providers"));}
     catch(Exception e){out.put("lookupFailed",true);}
     check();out.put("levels",levels);out.put("lyrics",lyrics);event("autoReady",out);
@@ -451,7 +502,9 @@ public class LyricStudio extends Activity {
   }
   @JavascriptInterface public void pause(){runOnUiThread(()->pausePlayer());}
   @JavascriptInterface public String clock(){return clockPosition()+","+((playing||starting)?"1":"0")+","+playbackId;}
-  @JavascriptInterface public void render(String raw){
+  @JavascriptInterface public void render(String raw){encode(raw,false);}
+  @JavascriptInterface public void proof(String raw){encode(raw,true);}
+  private void encode(String raw,boolean proof){
    if(raw==null||raw.length()>2000000)return;
    work("영상 출력",()->{
     boolean useVideo=videoActive(),useGif=gifActive();
@@ -460,7 +513,12 @@ public class LyricStudio extends Activity {
     try{
      if(!useVideo&&!useGif)art=decodeImage(cover,2400);
      SongVideo.render(audio,art,useVideo?video:null,useGif?gif:null,spec,dir,()->check(),p->{check();try{event("progress",new JSONObject().put("value",p));}catch(JSONException ignored){}},selectedFont);
-     check();String path=publish(new File(dir,"out.mp4"),spec.optString("title","Jogic"));message("rendered",path);
+     check();File movie=new File(dir,"out.mp4");String title=spec.optString("title","Jogic");
+     if(proof){
+      File result=File.createTempFile("proof-",".mp4",getCacheDir());
+      if(!movie.renameTo(result)){result.delete();throw new IOException("미리보기 파일 준비 실패");}
+      main.post(()->showProof(result,title));
+     }else message("rendered",publish(movie,title));
     }finally{if(art!=null)art.recycle();remove(dir);}
    });
   }
@@ -469,5 +527,5 @@ public class LyricStudio extends Activity {
  }
  protected void onPause(){pausePlayer();super.onPause();}
  public void onBackPressed(){if(busy){message("error","작업을 먼저 중단하세요");return;}super.onBackPressed();}
- protected void onDestroy(){closed=true;cancel=true;stopPlayer();clearPreview();jobs.shutdownNow();if(web!=null){web.removeJavascriptInterface("Song");web.destroy();}super.onDestroy();}
+ protected void onDestroy(){closed=true;cancel=true;stopPlayer();clearPreview();lookup.shutdownNow();jobs.shutdownNow();if(web!=null){web.removeJavascriptInterface("Song");web.destroy();}super.onDestroy();}
 }

@@ -24,8 +24,8 @@ dialog{border:1px solid #40566d;border-radius:16px;background:#192635;color:#f1f
 <div id="monitor">
 <img id="preview" alt="영상 미리보기">
 <div class="row" style="margin-top:6px"><button id="play">▶</button><input id="seek" type="range" min="0" max="1" step="0.1" value="0"><small id="clock">00:00</small></div>
-<button id="quickManual" class="primary wide">클립보드 가사 자동 넣기</button>
-<button id="findOpen" class="wide">이 곡 가사 자동 찾기</button>
+<div class="row"><button id="quickManual" class="primary wide">복사한 가사 넣기</button><button id="quickUndo" hidden>되돌리기</button></div>
+<div class="row"><button id="findOpen" class="wide">가사 빠른 검색</button><button id="quickPrompt">번역 요청 복사</button></div><small id="quickInfo" role="status"></small>
 </div>
 <fieldset id="controls">
 <section class="card"><h2>1. 음원과 곡 정보</h2>
@@ -49,7 +49,7 @@ dialog{border:1px solid #40566d;border-radius:16px;background:#192635;color:#f1f
 <section class="card"><h2>3. 자막과 번역</h2>
 <button id="easyOpen" class="primary wide">가사 자동 싱크</button>
 <small>가사를 붙여넣고 적용하면 시간을 자동으로 맞춰요.</small>
-<button id="findAgain" class="wide">여러 곳에서 SRT · LRC 찾기</button>
+<button id="findAgain" class="wide">SRT · LRC 전체 검색</button>
 <button id="voiceOpen" class="primary wide">음원 듣고 자동 싱크</button>
 <small>자막 파일 없이도 기기에서 가사를 인식하고 시간을 맞춰요.</small>
 <p id="autoResult" class="muted" hidden></p>
@@ -92,7 +92,7 @@ dialog{border:1px solid #40566d;border-radius:16px;background:#192635;color:#f1f
 <label for="fps">프레임</label><select id="fps"><option value="15">15fps · 정지 배경 권장</option><option value="24">24fps</option><option value="30">30fps</option></select>
 </section>
 <section class="card"><h2>5. 저장</h2>
-<button id="render" class="primary wide">MP4 영상 만들기</button>
+<button id="proof" class="primary wide">최종 영상 확인 후 그대로 저장</button><small>MP4를 한 번 만든 뒤 재생해요. 확인한 파일을 그대로 저장할 수 있어요.</small><button id="render" class="primary wide">바로 MP4 저장</button>
 <button id="saveSrt" class="wide">SRT 별도 저장</button>
 <small>음원, 커버와 가사의 사용 권한을 확인하세요. 출력은 기기의 Movies/Jogic 폴더에 저장돼요.</small>
 </section>
@@ -140,8 +140,8 @@ dialog{border:1px solid #40566d;border-radius:16px;background:#192635;color:#f1f
 <button id="findClose" class="wide">닫기</button></dialog>
 <dialog id="easyBox"><h2>가사 자동 싱크</h2>
 <div id="easyConfig">
-<p class="muted">영어와 한글 가사를 그대로 붙여넣으세요. 시간 입력은 필요 없어요.</p>
-<button id="easyPaste" class="primary wide">클립보드에서 가져와 자동 싱크</button>
+<p class="muted">영어와 한글을 한 줄에 쓰거나 두 줄로 나눠 붙여넣으세요. SRT와 LRC도 바로 적용돼요.</p>
+<button id="easyPaste" class="primary wide">복사한 가사 바로 적용</button>
 <div class="row"><button id="easyLoad" hidden>현재 가사 불러오기</button></div>
 <textarea id="easyRaw" rows="8" maxlength="200000" placeholder="I thought that headache had gone away&#10;두통이 다 사라진 줄 알았는데&#10;&#10;Going fishing 낚시나 하러 가야겠어"></textarea>
 <p id="easyHint" class="muted"></p>

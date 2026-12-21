@@ -225,6 +225,7 @@ public class Smoke extends Instrumentation {
   java.lang.reflect.Method preview=lyric.getClass().getDeclaredMethod("preview",String.class,int.class);preview.setAccessible(true);
   org.json.JSONObject spec=new org.json.JSONObject().put("width",1280).put("height",720).put("fps",15).put("mode","crop")
    .put("cues",new org.json.JSONArray().put(new org.json.JSONObject().put("start",0).put("end",1.7).put("en","Test").put("ko","테스트")));
+  spec.put("color","#FFFFFF").put("offset",0.1).put("cues",new org.json.JSONArray().put(new org.json.JSONObject().put("start",0.1).put("end",1.1).put("en","SYNC TEST")));
   int[] expected={0,2,1,0,2};
   int[] times={0,150,350,450,550};
   for(int i=0;i<times.length;i++){
@@ -232,7 +233,14 @@ public class Smoke extends Instrumentation {
    byte[] b=android.util.Base64.decode(jpg,android.util.Base64.DEFAULT);
    android.graphics.Bitmap img=android.graphics.BitmapFactory.decodeByteArray(b,0,b.length);
    if(img==null)throw new Exception("GIF preview missing");
-   int c=img.getPixel(img.getWidth()/2,img.getHeight()/4);img.recycle();checkGifColor(c,expected[i]);
+   int c=img.getPixel(img.getWidth()/2,img.getHeight()/4);
+   int white=0;
+   for(int y=img.getHeight()*2/3;y<img.getHeight();y++)for(int x=0;x<img.getWidth();x++){
+    int rgb=img.getPixel(x,y);
+    if(android.graphics.Color.red(rgb)>190&&android.graphics.Color.green(rgb)>190&&android.graphics.Color.blue(rgb)>190)white++;
+   }
+   if((white>10)!=(times[i]>=200&&times[i]<1200))throw new Exception("Caption preview mismatch "+times[i]);
+   img.recycle();checkGifColor(c,expected[i]);
   }
   try(java.io.RandomAccessFile f=new java.io.RandomAccessFile(source,"rw")){
    Class<?> imp=cl.loadClass("kr.jspyt.studio.AudioImport");
@@ -342,7 +350,7 @@ public class Smoke extends Instrumentation {
   }finally{if(handle!=0)close.invoke(null,handle);model.delete();}
  }
  void checkPlainPaste()throws Exception{
-  Activity lyric=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean4914","kr.jspyt.studio.LyricStudio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+  Activity lyric=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean4915","kr.jspyt.studio.LyricStudio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
   java.lang.reflect.Field web=lyric.getClass().getDeclaredField("web");web.setAccessible(true);
   runOnMainSync(()->{try{page=(WebView)web.get(lyric);}catch(Exception e){throw new RuntimeException(e);}});
   waitFor("typeof LyricsCore==='object' && typeof LyricsFind==='object' && typeof pasteError==='function' && typeof document.getElementById('paste').onclick==='function'");
@@ -409,6 +417,10 @@ public class Smoke extends Instrumentation {
   waitFor("!document.getElementById('easyBox').open && data.cues.length===2 && data.autoNote.includes('추정') && data.cues[1].ko==='다음 날 아침'");
   eval("data.cues=[];data.autoNote='';document.getElementById('easyOpen').click();autoPending={rows:[{en:'Going fishing in the morning',ko:'아침에 낚시',translated:true},{en:'We walk back home',ko:'집으로 걸어가',translated:true}]};easyWorking(true);finishAutomatic({lyrics:[{title:'Song',artist:'Artist',duration:10,lrc:'[00:01.00]Going fishing in the morning\\n[00:05.00]We walk back home'}],levels:[]})");
   waitFor("!document.getElementById('easyBox').open && data.cues[0].start===1 && data.cues[1].start===5 && data.autoNote.includes('시간 표시')");
+  eval("duration=10;data.offset=0;pasteNow('[00:01.00]Hello\\n[00:05.00]Next')");
+  waitFor("data.cues.length===2 && data.cues[0].start===1 && data.cues[1].start===5 && !document.getElementById('quickUndo').hidden");
+  eval("pasteNow('1\\n00:00:02,000 --> 00:00:03,000\\nTest\\n테스트')");
+  waitFor("data.cues.length===1 && data.cues[0].ko==='테스트' && data.cues[0].start===2 && data.cues[0].end===3");
   checkFinder(lyric);
   checkVoice(lyric);
   checkLyricFont(lyric);
@@ -437,7 +449,7 @@ public class Smoke extends Instrumentation {
  public void onStart(){
   Bundle b=new Bundle();
   try{
-   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean4914","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean4915","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
    runOnMainSync(()->page=(WebView)((ViewGroup)((ViewGroup)act.findViewById(android.R.id.content)).getChildAt(0)).getChildAt(0));
    waitFor("typeof startNeural==='function' && typeof startAuto==='function' && !!window.Phone");
    checkMusic(act);b.putString("music_import_preview_long","PASS");

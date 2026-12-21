@@ -46,3 +46,14 @@ expected = [.2, .7, 1.2, 1.7]
 assert len(onsets) == len(expected), f"Unexpected audio onsets {onsets}"
 assert all(abs(a-b) <= .045 for a, b in zip(onsets, expected)), f"Audio offset {onsets}"
 print(f"Jogic MP4 frame timing, GIF loop and audio onsets verified: {onsets}")
+
+# The preview fixture displays white text on saturated RGB backgrounds.
+frames = run("ffmpeg", "-v", "error", "-i", path, "-map", "0:v:0",
+             "-vf", "scale=320:180,crop=320:60:0:120", "-vsync", "0",
+             "-pix_fmt", "rgb24", "-f", "rawvideo", "-")
+stride = 320*60*3
+for i in range(len(times)):
+    block = frames[i*stride:(i+1)*stride]
+    white = sum(min(block[k:k+3]) > 165 for k in range(0, len(block), 3))
+    assert (white > 4) == (3 <= i < 18), (i, white)
+print("Jogic caption onset and release verified against preview timeline")

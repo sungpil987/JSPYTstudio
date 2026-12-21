@@ -75,16 +75,17 @@ final class LyricFinder {
   for(String query:q){
    try{
     JSONArray arr=new JSONArray(get("https://lrclib.net/api/search?"+query));
-    for(int i=0;i<arr.length();i++){JSONObject x=arr.optJSONObject(i);if(x!=null&&!x.isNull("syncedLyrics"))found.put(x.optString("id",String.valueOf(i)),x);}
+    for(int i=0;i<arr.length();i++){JSONObject x=arr.optJSONObject(i);if(x!=null&&!x.isNull("syncedLyrics")){
+      String key=x.optString("id",String.valueOf(i));
+      if(!found.containsKey(key)){
+       found.put(key,x);
+       row("LRCLIB",x.optString("trackName",""),x.optString("artistName",""),x.optDouble("duration",0),x.optString("syncedLyrics",""));
+      }
+     }}
    }catch(Exception e){error=e;}
   }
   if(found.isEmpty()&&error!=null)throw error;
-  List<Hit> hits=new ArrayList<>();Map<String,JSONObject> map=new HashMap<>();
-  for(JSONObject x:found.values()){
-   String id=x.optString("id","");hits.add(new Hit(id,"",x.optString("trackName",""),x.optString("artistName",""),x.optDouble("duration",0)));map.put(id,x);
-  }
-  sort(hits,title,artist,duration);
-  for(Hit h:hits){if(out.size()>=12)break;JSONObject x=map.get(h.id),r=row("LRCLIB",h.title,h.artist,h.duration,x.optString("syncedLyrics",""));if(r!=null)out.add(r);}
+  if(partial.get()!=null)out.addAll(partial.get());
   return out;
  }
  static List<JSONObject> netEase(String artist,String title,double duration)throws Exception{
@@ -196,17 +197,26 @@ final class LyricFinder {
   switch(i){case 0:return lrcLib(artist,title,d);case 1:return netEase(artist,title,d);
    case 2:return qq(artist,title,d);case 3:return kugou(artist,title,d);case 4:return mega(artist,title,d);default:return archive(artist,title,d);}
  }
+ static boolean ready(List<List<JSONObject>> groups,String artist,String title,double duration){
+  for(List<JSONObject> group:groups)synchronized(group){
+   for(JSONObject x:group)if(x.optDouble("duration",0)>0&&Math.abs(x.optDouble("duration")-duration)<=3&&
+    norm(title).equals(norm(x.optString("title")))&&(artist.isEmpty()||norm(artist).equals(norm(x.optString("artist")))))return true;
+  }return false;
+ }
  static final class Batch{
   int i;List<JSONObject> rows=new ArrayList<>();boolean failed;
   Batch(int i){this.i=i;}
  }
  static JSONObject find(String artist,String title,double duration,Check check)throws Exception{
+  return find(artist,title,duration,check,false);
+ }
+ static JSONObject find(String artist,String title,double duration,Check check,boolean fast)throws Exception{
   JSONObject out=new JSONObject();JSONArray lyrics=new JSONArray(),states=new JSONArray();
   title=clean(title);artist=clean(artist);if(title.isEmpty())return out.put("lyrics",lyrics).put("providers",states);
   final String a=artist,t=title;
   ExecutorService pool=Executors.newFixedThreadPool(SOURCES.length,r->{Thread th=new Thread(r,"lyric-search");th.setDaemon(true);return th;});
   CompletionService<Batch> service=new ExecutorCompletionService<>(pool);
-  String[] status=new String[SOURCES.length];int[] counts=new int[SOURCES.length];Arrays.fill(status,"시간 초과");
+  String[] status=new String[SOURCES.length];int[] counts=new int[SOURCES.length];Arrays.fill(status,fast?"추가 검색 가능":"시간 초과");
   List<JSONObject> all=new ArrayList<>();
   List<List<JSONObject>> collected=new ArrayList<>();
   for(int i=0;i<SOURCES.length;i++)collected.add(Collections.synchronizedList(new ArrayList<>()));
@@ -217,9 +227,10 @@ final class LyricFinder {
      if(b.rows.isEmpty()&&!a.isEmpty()&&n>=1&&n<=4&&!Thread.currentThread().isInterrupted())b.rows=query(n,"",t,duration);
     }catch(Exception e){b.failed=true;}finally{partial.remove();}return b;
    });}
-   long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(28);int done=0;
+   long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(fast?4:28);int done=0;
    while(done<SOURCES.length&&System.nanoTime()<deadline){
-    check.run();Future<Batch> f=service.poll(200,TimeUnit.MILLISECONDS);if(f==null)continue;
+    check.run();Future<Batch> f=service.poll(200,TimeUnit.MILLISECONDS);if(fast&&ready(collected,a,t,duration))break;
+    if(f==null)continue;
     Batch b=f.get();done++;status[b.i]=b.failed?"연결 실패":b.rows.isEmpty()?"결과 없음":"완료";counts[b.i]=b.rows.size();
    }
   }finally{pool.shutdownNow();}
