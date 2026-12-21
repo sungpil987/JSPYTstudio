@@ -1,4 +1,4 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=auto">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; media-src 'self'; connect-src 'none'">
 <title>Jogic 가사해석</title>
 <style>
@@ -19,13 +19,47 @@ dialog{border:1px solid #40566d;border-radius:16px;background:#192635;color:#f1f
 #voiceBox{max-height:90vh;overflow:auto}#voiceLines{max-height:32vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}#voiceStatus{white-space:pre-wrap}
 #easyBox{max-height:90vh;overflow:auto}#easyRaw{min-height:150px}#easyError{color:#ffb3b3}#autoResult{white-space:pre-wrap}
 #timingBox{max-height:90vh;overflow:auto}#timingPreview{width:100%;aspect-ratio:16/9;object-fit:contain;background:#101722;border-radius:9px}.stepRow{display:flex;gap:5px;align-items:center}.stepRow>*{flex:1;min-width:0}.stepRow button{padding:8px 4px}#timingText{white-space:pre-wrap;overflow-wrap:anywhere}#timingError{color:#ffb3b3}
+
+/* Keep the editor within the device width and let the monitor scroll with the document. */
+html{width:100%;min-width:0;overflow-x:hidden;overscroll-behavior-x:none}
+body{width:100%;min-width:0;max-width:760px;overflow-wrap:anywhere;overflow-x:clip;
+ padding-left:max(14px,env(safe-area-inset-left,0px));padding-right:max(14px,env(safe-area-inset-right,0px));
+ padding-top:env(safe-area-inset-top,0px);padding-bottom:max(40px,env(safe-area-inset-bottom,0px))}
+body *, .row>*{min-width:0}
+
+#preview,#manualPreview,#timingPreview{display:block;width:100%;max-width:100%;height:auto;aspect-ratio:16/9;object-fit:contain}
+#monitor .row{width:100%}
+#monitor button{white-space:normal}
+#clock{flex:0 0 auto}
+#seek{width:0;flex:1}
+.card,fieldset,section,details,dialog{max-width:100%}
+.stepRow{flex-wrap:wrap}
+.stepRow button{flex:1 1 54px}
+input,textarea,select,button{max-width:100%}
+dialog{max-width:min(480px,calc(100vw - 24px));max-height:88vh;overflow:auto}
+
+
+html{overflow-x:clip;overflow-y:visible}
+body{overflow:visible;overflow-wrap:anywhere}
+#monitor{position:sticky;top:0;z-index:5;width:100%;max-width:100%;
+ background:#101722;box-shadow:0 3px 8px #0004;padding:4px 0 7px}
+#preview{width:100%;height:auto;aspect-ratio:16/9;max-height:min(29vh,220px);object-fit:contain}
+#quickActions{width:100%;min-width:0}
+#quickActions .row{display:flex;width:100%;gap:8px}
+#quickActions .row>*{min-width:0;max-width:100%;width:auto;flex:1 1 0;white-space:normal}
+#quickActions .searchRow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#quickActions #quickManual{width:100%}
+@media(max-width:340px){#quickActions .searchRow{grid-template-columns:minmax(0,1fr)}}
+@media(max-height:480px){#preview{max-height:24vh}}
+
 </style></head><body>
 <header><button id="back">‹ 홈</button><h1>Jogic 가사해석</h1></header>
 <div id="monitor">
 <img id="preview" alt="영상 미리보기">
 <div class="row" style="margin-top:6px"><button id="play">▶</button><input id="seek" type="range" min="0" max="1" step="0.1" value="0"><small id="clock">00:00</small></div>
-<div class="row"><button id="quickManual" class="primary wide">복사한 가사 넣기</button><button id="quickUndo" hidden>되돌리기</button></div>
-<div class="row"><button id="findOpen" class="wide">가사 빠른 검색</button><button id="quickPrompt">가사 복사</button></div><small id="quickInfo" role="status"></small>
+</div>
+<div id="quickActions"><div class="row"><button id="quickManual" class="primary wide">복사한 가사 넣기</button><button id="quickUndo" hidden>되돌리기</button></div>
+<div class="row searchRow"><button id="findOpen" class="wide">가사 빠른 검색</button><button id="quickPrompt">가사 복사</button></div><small id="quickInfo" role="status"></small>
 </div>
 <fieldset id="controls">
 <section class="card"><h2>1. 음원과 곡 정보</h2>
