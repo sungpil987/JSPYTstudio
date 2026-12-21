@@ -13,10 +13,10 @@ jobs:
           java-version: 17
       - uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018 cmake;3.22.1"
           log-accepted-android-sdk-licenses: false
       - run: node --check assets/studio.js && node --check assets/film.js && node --check assets/documentary.js && node --check assets/pro.js && node --check assets/production.js && node --check assets/player.js && node --check assets/live.js && node --check assets/auto.js && node --check assets/search.js && node --check assets/neural.js
-      - run: node --check assets/lyrics.js && node test/lyrics.test.js && node test/lyrics-align.test.js && node test/lyrics-timing.test.js && node test/lyrics-pairs.test.js && node test/lyrics-manual.test.js && node test/lyrics-auto.test.js && node --check assets/lyrics-find.js && node test/lyrics-find.test.js
+      - run: node --check assets/lyrics.js && node test/lyrics.test.js && node test/lyrics-align.test.js && node test/lyrics-timing.test.js && node test/lyrics-pairs.test.js && node test/lyrics-manual.test.js && node test/lyrics-auto.test.js && node --check assets/lyrics-find.js && node test/lyrics-find.test.js && node --check assets/lyrics-voice.js && node test/lyrics-voice.test.js
       - run: bash build.sh
         env:
           SIGNING_KEY: ${{ secrets.JSPYT_JKS }}
@@ -30,7 +30,7 @@ jobs:
         if: env.TEST_KEY == ''
         env:
           TEST_KEY: ${{ secrets.JSPYT_JKS }}
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: |
           sudo chgrp "$(id -gn)" /dev/kvm && sudo chmod g+rw /dev/kvm
           sudo apt-get update -qq > /dev/null &

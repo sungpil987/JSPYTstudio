@@ -5,6 +5,7 @@ import android.content.*;
 import android.webkit.*;
 import android.view.*;
 import java.util.concurrent.*;
+import java.io.*;
 public class Smoke extends Instrumentation {
  WebView page;
  void checkSentenceTiming(Activity act)throws Exception{
@@ -303,8 +304,45 @@ public class Smoke extends Instrumentation {
    android.util.Log.i("JogicFinder","provider_status="+result.getJSONArray("providers").toString());
   }catch(Exception e){android.util.Log.w("JogicFinder","Network probe unavailable",e);}
  }
+ void checkVoice(Activity lyric)throws Exception{
+  eval("duration=20;data.offset=0;data.cues=[];openVoice();voicePending={rows:[{en:'Going fishing in the morning',ko:'아침에 낚시'},{en:'We walk back home',ko:'집으로'}]};voiceActive='sync';receiveVoice([{text:'Going',start:1,end:1.3,p:.9},{text:'fishing',start:1.4,end:1.7,p:.9},{text:'in',start:1.8,end:2,p:.9},{text:'the',start:2.1,end:2.3,p:.9},{text:'morning',start:2.4,end:2.8,p:.9},{text:'We',start:6,end:6.2,p:.9},{text:'walk',start:6.3,end:6.5,p:.9},{text:'back',start:6.6,end:6.8,p:.9},{text:'home',start:6.9,end:7.2,p:.9}])");
+  waitFor("!document.getElementById('voiceBox').open && data.cues.length===2 && data.cues[0].start===1 && data.cues[1].start===6 && data.cues[1].ko==='집으로'");
+  Class<?> engine=Class.forName("kr.jspyt.studio.WhisperEngine",true,lyric.getClass().getClassLoader());
+  java.lang.reflect.Method reset=engine.getDeclaredMethod("nativeReset"),
+   open=engine.getDeclaredMethod("nativeOpen",String.class,int.class),
+   run=engine.getDeclaredMethod("nativeRun",long.class,float[].class,boolean.class),
+   close=engine.getDeclaredMethod("nativeClose",long.class);
+  for(java.lang.reflect.Method m:new java.lang.reflect.Method[]{reset,open,run,close})m.setAccessible(true);
+  File model=new File(lyric.getFilesDir(),"test-voice-model.bin");
+  long handle=0;
+  try{
+   try(InputStream in=getContext().getAssets().open("voice-model.bin");OutputStream out=new FileOutputStream(model)){
+    byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)out.write(b,0,n);
+   }
+   byte[] pcm;
+   try(InputStream in=getContext().getAssets().open("voice.pcm");ByteArrayOutputStream out=new ByteArrayOutputStream()){
+    byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);pcm=out.toByteArray();
+   }
+   float[] samples=new float[pcm.length/2];
+   for(int i=0;i<samples.length;i++)samples[i]=(short)((pcm[2*i]&255)|(pcm[2*i+1]<<8))/32768f;
+   reset.invoke(null);handle=(Long)open.invoke(null,model.getPath(),0);
+   if(handle==0)throw new Exception("Whisper model failed to open");
+   byte[] raw=(byte[])run.invoke(null,handle,samples,false);
+   org.json.JSONArray words=new org.json.JSONArray(new String(raw,java.nio.charset.StandardCharsets.UTF_8));
+   StringBuilder text=new StringBuilder();
+   for(int i=0;i<words.length();i++){
+    org.json.JSONObject w=words.getJSONObject(i);double a=w.getDouble("start"),b=w.getDouble("end");
+    if(a<0||b<=a||b>8.05)throw new Exception("Whisper timestamp out of range");
+    text.append(w.getString("text")).append(' ');
+   }
+   String recognized=text.toString().toLowerCase(java.util.Locale.ROOT);
+   if(!(recognized.contains("americ")||recognized.contains("country")||recognized.contains("ask")))
+    throw new Exception("Whisper did not recognize the test recording");
+   android.util.Log.i("JogicVoice","native recognition PASS · "+words.length()+" timed words");
+  }finally{if(handle!=0)close.invoke(null,handle);model.delete();}
+ }
  void checkPlainPaste()throws Exception{
-  Activity lyric=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean4913","kr.jspyt.studio.LyricStudio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+  Activity lyric=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean4914","kr.jspyt.studio.LyricStudio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
   java.lang.reflect.Field web=lyric.getClass().getDeclaredField("web");web.setAccessible(true);
   runOnMainSync(()->{try{page=(WebView)web.get(lyric);}catch(Exception e){throw new RuntimeException(e);}});
   waitFor("typeof LyricsCore==='object' && typeof LyricsFind==='object' && typeof pasteError==='function' && typeof document.getElementById('paste').onclick==='function'");
@@ -366,10 +404,13 @@ public class Smoke extends Instrumentation {
   eval("document.getElementById('manualUndo').click();document.getElementById('askYes').click()");
   waitFor("data.cues[0].ko==='' && data.autoNote===''");
   eval("data.cues=[];data.artist='';data.title='';document.getElementById('easyOpen').click();document.getElementById('easyRaw').value='Hello world | 안녕\\nNext morning | 다음 날 아침';easyHint();document.getElementById('easyAuto').click()");
+  waitFor("document.getElementById('voiceBox').open");
+  eval("document.getElementById('voiceEstimate').click()");
   waitFor("!document.getElementById('easyBox').open && data.cues.length===2 && data.autoNote.includes('추정') && data.cues[1].ko==='다음 날 아침'");
   eval("data.cues=[];data.autoNote='';document.getElementById('easyOpen').click();autoPending={rows:[{en:'Going fishing in the morning',ko:'아침에 낚시',translated:true},{en:'We walk back home',ko:'집으로 걸어가',translated:true}]};easyWorking(true);finishAutomatic({lyrics:[{title:'Song',artist:'Artist',duration:10,lrc:'[00:01.00]Going fishing in the morning\\n[00:05.00]We walk back home'}],levels:[]})");
   waitFor("!document.getElementById('easyBox').open && data.cues[0].start===1 && data.cues[1].start===5 && data.autoNote.includes('시간 표시')");
   checkFinder(lyric);
+  checkVoice(lyric);
   checkLyricFont(lyric);
   eval("duration=10;data.offset=0;data.cues=[{start:1,end:3,en:'A',ko:'가'},{start:3,end:5,en:'B',ko:'나'},{start:5,end:8,en:'C',ko:'다'}];openTiming(1)");
   waitFor("document.getElementById('timingBox').open && timingIndex===1");
@@ -396,7 +437,7 @@ public class Smoke extends Instrumentation {
  public void onStart(){
   Bundle b=new Bundle();
   try{
-   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean4913","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+   Activity act=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean4914","kr.jspyt.studio.Studio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
    runOnMainSync(()->page=(WebView)((ViewGroup)((ViewGroup)act.findViewById(android.R.id.content)).getChildAt(0)).getChildAt(0));
    waitFor("typeof startNeural==='function' && typeof startAuto==='function' && !!window.Phone");
    checkMusic(act);b.putString("music_import_preview_long","PASS");

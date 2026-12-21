@@ -58,6 +58,7 @@ function status(){ $('audioName').textContent=duration?audioName+' · '+time(dur
  $('useCover').disabled=!hasCover||backdrop==='cover';$('useVideo').disabled=!hasVideo||backdrop==='video';
  $('seek').max=Math.max(1,duration);$('seek').value=at;$('clock').textContent=time(at)+' / '+time(duration);
  $('play').textContent=playing?'Ⅱ':'▶';$('play').disabled=busy||!duration;
+ $('voiceOpen').disabled=busy||!duration;
  $('findOpen').disabled=$('findAgain').disabled=$('findAlt').disabled=busy||!duration;
  $('quickManual').disabled=$('easyOpen').disabled=$('manual').disabled=$('manualBatchOpen').disabled=busy||!duration;
  $('autoResult').textContent=data.autoNote||'';$('autoResult').hidden=!data.autoNote;
@@ -65,7 +66,7 @@ function status(){ $('audioName').textContent=duration?audioName+' · '+time(dur
  if($('timingBox').open){$('timingSeek').max=Math.max(1,duration);$('timingSeek').value=at;$('timingClock').textContent=clockTime(at);$('timingPlay').textContent=playing?'Ⅱ':'▶'}
 }
 function lock(b,label='처리 중'){busy=b;$('controls').disabled=b;$('job').hidden=!b;$('jobText').textContent=label;$('progress').value=0;
- $('cancel').hidden=!['영상 출력','검색','여러 곳에서 가사 검색','가사 자동 싱크','OpenSubtitles 검색','SRT 가져오기'].includes(label);
+ $('cancel').hidden=!['영상 출력','검색','여러 곳에서 가사 검색','가사 자동 싱크','OpenSubtitles 검색','SRT 가져오기','음성 모델 다운로드','음원 가사 인식'].includes(label);
  $('cancel').textContent=label==='영상 출력'?'영상 출력 중단':'작업 취소';status()}
 function normalize(rows){
  if(rows.length>1000)throw Error('자막은 1000개까지 지원해요');
@@ -352,6 +353,118 @@ function receiveSubtitle(o){
 
 // One action imports lyrics and uses a timed reference when available.
 const A=LyricsAuto;
+// On-device recognition is used after timed-lyric lookup, or directly from the voice panel.
+const V=LyricsVoice;
+let voicePending=null,voiceProposal=null,voiceActive='',voiceAfterIdle=false;
+function voiceState(){
+ try{return JSON.parse(Song.voiceState())}catch{return {available:false,installed:[]}}
+}
+function voiceInstalled(){return voiceState().installed.includes($('voiceModel').value)}
+function voiceRefresh(message=''){
+ let state=voiceState(),installed=state.installed||[],model=$('voiceModel').value,ready=installed.includes(model),busyVoice=!!voiceActive;
+ $('voiceModel').disabled=busyVoice||!state.available;
+ $('voiceInstall').hidden=ready&&!voicePending;
+ $('voiceInstall').disabled=busyVoice||!state.available;
+ $('voiceInstall').textContent=ready?'선택한 모델로 싱크 시작':'모델 다운로드';
+ $('voiceActions').hidden=!!voicePending||!!voiceProposal;
+ $('voiceCurrent').hidden=!data.cues.length;
+ for(let id of ['voicePaste','voiceCurrent','voiceTranscribe'])$(id).disabled=busyVoice||!state.available;
+ $('voiceEstimate').hidden=!(voicePending&&Array.isArray(voicePending.rows)&&!busyVoice);
+ $('voiceProgressBox').hidden=!busyVoice;
+ $('voiceClose').textContent=busyVoice?'작업 취소':'닫기';
+ $('voiceStatus').textContent=message||(!state.available?'이 기기에서 음성 인식을 시작할 수 없어요.':
+  ready?(voicePending?'모델 준비 완료. 싱크를 시작할 수 있어요.':'모델 준비 완료. 아래에서 인식 방법을 고르세요.'):
+  '첫 사용 시 모델을 다운로드해요. 이후 음성 분석은 기기에서 실행돼요.');
+}
+function openVoice(pending=null){
+ voicePending=pending;voiceProposal=null;voiceActive='';voiceAfterIdle=false;
+ let state=voiceState(),installed=state.installed||[];
+ if(installed.length&&!installed.includes($('voiceModel').value))$('voiceModel').value=installed[0];
+ $('voiceReview').hidden=true;$('voiceProgress').value=0;
+ if($('easyBox').open)$('easyBox').close();
+ if(!$('voiceBox').open)$('voiceBox').showModal();
+ voiceRefresh(pending?'검색에서 맞는 시간을 찾지 못했어요. 음원으로 직접 맞출 수 있어요.':'');
+ if(pending&&voiceInstalled()){
+  if(busy)voiceAfterIdle=true;else startVoice();
+ }
+}
+function startVoice(){
+ if(!voicePending||voiceActive||busy||!voiceInstalled())return;
+ voiceActive='sync';voiceProposal=null;$('voiceReview').hidden=true;$('voiceProgress').value=0;
+ voiceRefresh('음원을 듣고 가사 위치를 찾고 있어요. 기기에 따라 몇 분 걸릴 수 있어요.');
+ Song.voiceSync($('voiceModel').value);
+}
+function queueVoice(rows,levels=[]){
+ voicePending={rows,levels};voiceProposal=null;$('voiceReview').hidden=true;
+ if(voiceInstalled())startVoice();
+ else voiceRefresh('모델을 내려받으면 자동으로 싱크를 시작해요.');
+}
+function parseVoice(raw){
+ return M.parse(LyricsAlign.parse(raw).join('\n'),true).map(r=>({...r,translated:!!r.ko}));
+}
+$('voiceOpen').onclick=()=>{if(!duration||busy)return;pauseSong();openVoice()};
+$('voiceModel').onchange=()=>voiceRefresh();
+$('voicePaste').onclick=()=>{
+ let raw=Song.pasteText();if(!raw)return voiceRefresh('클립보드에 가사를 복사해 주세요.');
+ try{queueVoice(parseVoice(raw))}catch(e){voiceRefresh(e.message)}
+};
+$('voiceCurrent').onclick=()=>{
+ if(!data.cues.length)return;
+ queueVoice(data.cues.map(c=>({en:c.en,ko:c.ko,translated:c.translated})));
+};
+$('voiceTranscribe').onclick=()=>queueVoice(null);
+$('voiceInstall').onclick=()=>{
+ if(voiceActive||busy)return;
+ if(voiceInstalled()){startVoice();return}
+ voiceActive='install';$('voiceProgress').value=0;voiceRefresh('음성 모델을 다운로드하고 있어요.');
+ Song.voiceInstall($('voiceModel').value);
+};
+function voiceCommit(cues,note){
+ try{
+  let next=M.plan([],normalize(cues),duration,0).cues;
+  pauseSong();manualChanged(next);data.autoNote=note;save();status();
+  voicePending=null;voiceProposal=null;voiceActive='';voiceAfterIdle=false;
+  if($('voiceBox').open)$('voiceBox').close();
+  if($('easyBox').open)$('easyBox').close();
+  seekSong(C.clamp(next[0].start+data.offset,0,duration),false);notify(note);
+ }catch(e){voiceRefresh(e.message)}
+}
+function receiveVoice(words){
+ if(voiceActive!=='sync'||!voicePending)return;
+ voiceActive='';
+ let rows=voicePending.rows,proposal=rows?V.align(rows,words,duration):null;
+ if(proposal&&proposal.high){
+  let extra=proposal.uncertain.length?' · 확인할 줄 '+proposal.uncertain.length+'개':'';
+  voiceCommit(proposal.cues,'음원 인식으로 가사 시간을 맞췄어요'+extra+'. 미리보기를 확인해 주세요.');return;
+ }
+ let cues=rows?proposal?.cues:V.transcript(words,duration);
+ if(!cues?.length){
+  voiceRefresh('가사 위치를 충분히 찾지 못했어요. 영어 원문을 포함해 다시 시도하거나 시간 추정을 선택하세요.');
+  return;
+ }
+ voiceProposal=cues;
+ let message=rows?'원문 일치율 '+Math.round(proposal.coverage*100)+'% · 위치가 불확실한 줄 '+proposal.uncertain.length+'개. 시간을 확인해 주세요.':
+  '음원에서 인식한 가사예요. 오인식과 반복을 확인한 뒤 적용하세요.';
+ $('voiceQuality').textContent=message;
+ $('voiceLines').textContent=cues.slice(0,100).map((c,i)=>
+  (proposal?.uncertain.includes(i)?'확인 · ':'')+clockTime(c.start)+'  '+[c.en,c.ko].filter(Boolean).join(' / ')
+ ).join('\n')+(cues.length>100?'\n…':'');
+ $('voiceReview').hidden=false;voiceRefresh('적용 전 인식 결과를 확인하세요.');
+}
+$('voiceApply').onclick=()=>{if(voiceProposal)voiceCommit(voiceProposal,'음원 인식 결과를 적용했어요. 미리보기를 확인해 주세요.')};
+$('voiceEstimate').onclick=()=>{
+ if(!voicePending?.rows)return;
+ try{voiceCommit(A.estimate(voicePending.rows,duration,voicePending.levels||[]),'음량으로 시간을 추정했어요. 싱크를 확인해 주세요.')}
+ catch(e){voiceRefresh(e.message)}
+};
+function closeVoice(){
+ if(voiceActive)Song.cancel();
+ voiceActive='';voicePending=null;voiceProposal=null;voiceAfterIdle=false;
+ $('voiceBox').close();
+}
+$('voiceClose').onclick=closeVoice;
+$('voiceBox').addEventListener('cancel',e=>{e.preventDefault();closeVoice()});
+
 let autoPending=null;
 function easyError(msg=''){$('easyError').textContent=msg;$('easyError').hidden=!msg}
 function easyParse(){
@@ -417,6 +530,9 @@ function finishAutomatic(o){
   $('findAlt').hidden=!lastFind.items.length;
   let best=A.select(rows,lastFind.items,duration,artist,title);
   if(best){applyAutomatic(best.cues,'시간 표시 가사에 맞춰 적용했어요.');return}
+  if(rows.some(r=>String(r.en||'').trim())){
+   openVoice({rows,levels:Array.isArray(o.levels)?o.levels:[]});return;
+  }
   let estimated=A.estimate(rows,duration,Array.isArray(o.levels)?o.levels:[]);
   applyAutomatic(estimated,'시간 표시 가사를 찾지 못해 시간을 추정했어요. 미리보기에서 싱크를 확인해 주세요.');
  }catch(e){easyError(e.message)}
@@ -758,12 +874,22 @@ function songEvent(type,raw){
  if(type==='working'){lock(true,o.message);return}
  if(type==='idle'){
   lock(false);
+  if(voiceAfterIdle){voiceAfterIdle=false;startVoice()}
   if(findPending||subPending){findPending=false;subPending='';findMessage('검색을 마치지 못했어요. 다시 시도해 주세요.')}
   findButtons();
   if(autoPending){autoPending=null;easyWorking(false);easyError('자동 싱크를 마치지 못했어요. 다시 시도해 주세요.')}
   if(pendingSearch){pendingSearch=false;setTimeout(search,250)}return
  }
+ if(type==='voiceProgress'){
+  $('voiceProgress').value=o.value;$('progress').value=o.value;return;
+ }
+ if(type==='voiceInstalled'){
+  voiceActive='';$('voiceModel').value=o.model;voiceRefresh('모델 다운로드를 마쳤어요.');
+  if(voicePending)voiceAfterIdle=true;return;
+ }
+ if(type==='voiceReady'){receiveVoice(o.words);return}
  if(type==='error'){
+  if(voiceActive){voiceActive='';voiceAfterIdle=false;voiceRefresh(o.message);return}
   if(findPending||subPending){findPending=false;subPending='';findMessage(o.message);findButtons();return}
   if(autoPending){autoPending=null;easyWorking(false);easyError(o.message);return}
   if(playPending!==null)pauseSong();notify(o.message);status();return

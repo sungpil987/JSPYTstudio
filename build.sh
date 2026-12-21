@@ -24,6 +24,26 @@ unzip -qo build/ort/runtime.aar -d build/ort
 mkdir -p build/lib
 cp -r build/ort/jni/arm64-v8a build/lib/
 if [ -d build/ort/jni/x86_64 ]; then cp -r build/ort/jni/x86_64 build/lib/; fi
+WHISPER_COMMIT=96ec4d9823e9d0211944172da35f9f29134af990
+WHISPER_SRC="$PWD/build/whisper-src"
+if [ ! -f "$WHISPER_SRC/include/whisper.h" ]; then
+  mkdir -p "$WHISPER_SRC"
+  git -C "$WHISPER_SRC" init -q
+  git -C "$WHISPER_SRC" fetch --depth 1 https://github.com/ggml-org/whisper.cpp.git "$WHISPER_COMMIT"
+  git -C "$WHISPER_SRC" checkout -q --detach FETCH_HEAD
+fi
+test "$(git -C "$WHISPER_SRC" rev-parse HEAD)" = "$WHISPER_COMMIT"
+for ABI in arm64-v8a x86_64; do
+  NATIVE_BUILD="$PWD/build/whisper-$ABI"
+  "$ANDROID_HOME/cmake/3.22.1/bin/cmake" -S native -B "$NATIVE_BUILD" \
+    -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/27.2.12479018/build/cmake/android.toolchain.cmake" \
+    -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-29 -DANDROID_STL=c++_static \
+    -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON -DCMAKE_BUILD_TYPE=Release \
+    -DWHISPER_SOURCE_DIR="$WHISPER_SRC"
+  "$ANDROID_HOME/cmake/3.22.1/bin/cmake" --build "$NATIVE_BUILD" --target jogic_whisper -j 3
+  mkdir -p "build/lib/$ABI"
+  cp "$NATIVE_BUILD/libjogic_whisper.so" "build/lib/$ABI/"
+done
 "$B/aapt2" compile --dir res -o build/res.zip
 "$B/aapt2" link -I "$J" --manifest AndroidManifest.xml -A assets -o build/base.apk build/res.zip
 javac --release 8 -encoding UTF-8 -classpath "$J:build/ort/classes.jar" -d build/classes *.java

@@ -328,6 +328,24 @@ public class LyricStudio extends Activity {
   }
   @JavascriptInterface public void save(String s){if(s!=null&&s.length()<=2000000)try{new JSONObject(s);prefs.edit().putString("draft",s).apply();}catch(Exception ignored){}}
   @JavascriptInterface public void prepareAudio(){work("음원 싱크 준비",()->prepareSavedAudio());}
+  @JavascriptInterface public String voiceState(){
+   try{return WhisperEngine.state(folder).toString();}catch(Exception e){return "{\"available\":false,\"installed\":[]}";}
+  }
+  void voiceProgress(int percent)throws Exception{
+   event("voiceProgress",new JSONObject().put("value",percent));
+  }
+  @JavascriptInterface public void voiceInstall(String model){
+   work("음성 모델 다운로드",()->{
+    WhisperEngine.install(folder,model,()->check(),p->voiceProgress(p));
+    check();event("voiceInstalled",new JSONObject().put("model",model));
+   });
+  }
+  @JavascriptInterface public void voiceSync(String model){
+   work("음원 가사 인식",()->{
+    JSONArray words=WhisperEngine.transcribe(folder,audio,model,()->check(),p->voiceProgress(p));
+    check();event("voiceReady",new JSONObject().put("words",words));
+   });
+  }
   @JavascriptInterface public void pickAudio(){runOnUiThread(()->pick(1,"audio/*"));}
   @JavascriptInterface public void pickCover(){runOnUiThread(()->pick(2,"image/*"));}
   @JavascriptInterface public void pickVideo(){runOnUiThread(()->pick(6,"video/*"));}
@@ -446,7 +464,7 @@ public class LyricStudio extends Activity {
     }finally{if(art!=null)art.recycle();remove(dir);}
    });
   }
-  @JavascriptInterface public void cancel(){cancel=true;}
+  @JavascriptInterface public void cancel(){cancel=true;WhisperEngine.cancel();}
   @JavascriptInterface public void close(){runOnUiThread(()->{if(!busy)finish();else message("error","작업을 먼저 중단하세요");});}
  }
  protected void onPause(){pausePlayer();super.onPause();}
