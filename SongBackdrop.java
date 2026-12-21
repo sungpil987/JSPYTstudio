@@ -94,7 +94,7 @@ final class SongBackdrop {
     if(partial)headers.put("Content-Range","bytes "+start+"-"+end+"/"+length);
     return new WebResourceResponse(mime,null,partial?206:200,partial?"Partial Content":"OK",headers,slice(video,start,end-start+1));
    }
-   if(path!=null&&path.matches("/(lyrics\\.html|lyrics-core\\.js|lyrics-align\\.js|lyrics-pairs\\.js|lyrics-manual\\.js|lyrics-timing\\.js|lyrics-auto\\.js|lyrics\\.js)")){
+   if(path!=null&&path.matches("/(lyrics\\.html|lyrics-core\\.js|lyrics-align\\.js|lyrics-pairs\\.js|lyrics-manual\\.js|lyrics-timing\\.js|lyrics-auto\\.js|lyrics-find\\.js|lyrics\\.js)")){
     String name=path.substring(1);return new WebResourceResponse(name.endsWith(".html")?"text/html":"application/javascript","UTF-8",ctx.getAssets().open(name));
    }
   }catch(Exception ignored){}

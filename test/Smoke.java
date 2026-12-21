@@ -307,7 +307,7 @@ public class Smoke extends Instrumentation {
   Activity lyric=startActivitySync(new Intent().setClassName("kr.jspyt.studio.clean4913","kr.jspyt.studio.LyricStudio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
   java.lang.reflect.Field web=lyric.getClass().getDeclaredField("web");web.setAccessible(true);
   runOnMainSync(()->{try{page=(WebView)web.get(lyric);}catch(Exception e){throw new RuntimeException(e);}});
-  waitFor("typeof LyricsCore==='object' && typeof pasteError==='function'");
+  waitFor("typeof LyricsCore==='object' && typeof LyricsFind==='object' && typeof pasteError==='function' && typeof document.getElementById('paste').onclick==='function'");
   eval("duration=10;data.cues=[{start:0,end:1,en:'Hello',ko:''},{start:1,end:2,en:'(Yeah)',ko:''},{start:2,end:3,en:'Good morning',ko:''}];document.getElementById('paste').click()");
   waitFor("document.getElementById('pasteBox').open");
   eval("document.getElementById('pasteText').value='한 줄';document.getElementById('pasteApply').click()");
